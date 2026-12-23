@@ -83,7 +83,7 @@ void (async () => {
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   d.body.append(video, cc, seekBar, bar, status);
-  const setStatus = (message) => { status.textContent = message; };
+  const setStatus = CaptionPiPMedia.createTransientStatus(status, pip);
 
   let settings;
   try {
@@ -380,8 +380,7 @@ void (async () => {
   const update = () => {
     follow();
     updateSkipAdButton();
-    const root = document.querySelector(site.captions);
-    const text = root ? [...root.querySelectorAll(site.line)].map((l) => l.textContent.trim()).join('\n') : '';
+    const text = CaptionPiPMedia.getVisibleText(document.querySelector(site.captions), site.line);
     if (cc.textContent !== text) cc.textContent = text;
   };
   const observer = new MutationObserver(update);

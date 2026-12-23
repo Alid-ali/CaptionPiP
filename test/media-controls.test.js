@@ -140,6 +140,46 @@ test('pauses active video from the PiP playback control', async () => {
   assert.equal(pauseCalls, 1);
 });
 
+test('reads only visible caption lines', () => {
+  const getVisibleText = mediaFunction('getVisibleText');
+  const lines = [
+    { textContent: 'Stale subtitle', checkVisibility: () => false },
+    { textContent: 'Current subtitle', checkVisibility: () => true },
+  ];
+  const visibleRoot = {
+    checkVisibility: () => true,
+    querySelectorAll: () => lines,
+  };
+  const hiddenRoot = {
+    checkVisibility: () => false,
+    querySelectorAll: () => lines,
+  };
+
+  assert.equal(getVisibleText(visibleRoot, '.caption'), 'Current subtitle');
+  assert.equal(getVisibleText(hiddenRoot, '.caption'), '');
+});
+
+test('clears transient status after its timer expires', () => {
+  const createTransientStatus = mediaFunction('createTransientStatus');
+  const callbacks = new Map();
+  let nextTimer = 0;
+  const status = { textContent: '' };
+  const view = {
+    setTimeout: (callback) => {
+      const id = ++nextTimer;
+      callbacks.set(id, callback);
+      return id;
+    },
+    clearTimeout: (id) => callbacks.delete(id),
+  };
+  const setStatus = createTransientStatus(status, view);
+
+  setStatus('Screenshot saved.');
+  assert.equal(status.textContent, 'Screenshot saved.');
+  callbacks.get(1)();
+  assert.equal(status.textContent, '');
+});
+
 test('adjusts media volume in five-percent steps and clamps at zero and one', () => {
   const adjustVolume = mediaFunction('adjustVolume');
   const video = { volume: 0.5 };

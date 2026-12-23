@@ -22,6 +22,31 @@
     return video.currentTime;
   };
 
+  const getVisibleText = (root, selector) => {
+    const visibility = { visibilityProperty: true, opacityProperty: true };
+    if (!root?.checkVisibility(visibility)) return '';
+    return Array.from(root.querySelectorAll(selector))
+      .filter((line) => line.checkVisibility(visibility))
+      .map((line) => line.textContent.trim())
+      .join('\n');
+  };
+
+  const createTransientStatus = (status, view) => {
+    let timer;
+    return (message) => {
+      if (timer !== undefined) view.clearTimeout(timer);
+      status.textContent = message;
+      if (!message) {
+        timer = undefined;
+        return;
+      }
+      timer = view.setTimeout(() => {
+        status.textContent = '';
+        timer = undefined;
+      }, 2500);
+    };
+  };
+
   const togglePlayback = async (video, onError) => {
     try {
       if (video.paused) await video.play();
@@ -155,5 +180,5 @@
     }
   };
 
-  return { adjustVolume, captureVideoFrame, clickFirstAvailable, createVolumeBoostController, findFirstAvailable, moveElementToDocument, navigateYouTubePlayer, nextPlaybackRate, PLAYBACK_RATES, seekVideo, togglePlayback };
+  return { adjustVolume, captureVideoFrame, clickFirstAvailable, createTransientStatus, createVolumeBoostController, findFirstAvailable, getVisibleText, moveElementToDocument, navigateYouTubePlayer, nextPlaybackRate, PLAYBACK_RATES, seekVideo, togglePlayback };
 });
