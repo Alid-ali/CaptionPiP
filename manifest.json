@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CaptionPiP",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Picture-in-Picture with captions for YouTube and Netflix.",
   "minimum_chrome_version": "121",
   "permissions": ["activeTab", "scripting", "storage"],

@@ -47,7 +47,8 @@ void (async () => {
     #bar button:hover { background: #fff; color: #111; transform: translateY(-1px); }
     #bar button:active { transform: scale(.96); }
     #bar button:focus-visible, #video-seek:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    #caption-settings { position: fixed; top: 6px; right: 6px; max-height: calc(100vh - 12px); overflow: auto; padding: 9px; border: 1px solid #ffffff24; border-radius: 12px; background: #171717ed; color: #fff; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(14px); font: 12px/1.4 system-ui, sans-serif; }
+    #caption-settings { position: fixed; top: 6px; right: 6px; max-height: calc(100vh - 12px); overflow: auto; padding: 9px; border: 1px solid #ffffff24; border-radius: 12px; background: #171717ed; color: #fff; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(14px); font: 12px/1.4 system-ui, sans-serif; opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity 160ms ease, transform 160ms ease; }
+    body:hover #caption-settings, #caption-settings:focus-within { opacity: 1; transform: translateY(0); pointer-events: auto; }
     #caption-settings summary { cursor: pointer; font-weight: 600; }
     #caption-settings label { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
     #caption-settings input, #caption-settings select { max-width: 110px; accent-color: #f03; }
@@ -58,8 +59,8 @@ void (async () => {
     #caption-status { position: fixed; bottom: 32px; left: 8px; right: 8px; color: #fff; font: 12px system-ui, sans-serif; text-align: center; pointer-events: none; }
     #cc { position: fixed; bottom: 52px; left: 5%; right: 5%; text-align: center; white-space: pre-line;
           font-family: system-ui, sans-serif; color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000; pointer-events: none; }
-    @media (hover: none) { #video-seek, #bar { opacity: 1; transform: none; pointer-events: auto; } }
-    @media (prefers-reduced-motion: reduce) { #video-seek, #bar, #bar button { transition: none; } }`;
+    @media (hover: none) { #video-seek, #bar, #caption-settings { opacity: 1; transform: none; pointer-events: auto; } }
+    @media (prefers-reduced-motion: reduce) { #video-seek, #bar, #bar button, #caption-settings { transition: none; } }`;
   d.head.append(style);
 
   // Leave a marker so the video goes back exactly where it was
@@ -82,7 +83,7 @@ void (async () => {
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   d.body.append(video, cc, seekBar, bar, status);
-  const setStatus = (message) => { status.textContent = message; };
+  const setStatus = CaptionPiPMedia.createTransientStatus(status, pip);
 
   let settings;
   try {
@@ -271,9 +272,13 @@ void (async () => {
   const youtube = site === sites.youtube;
   const navigateYouTube = (direction) => {
     const player = document.getElementById('movie_player');
-    if (CaptionPiPMedia.navigateYouTubePlayer(player, direction)) return true;
+    if (CaptionPiPMedia.navigateYouTubePlayer(player, direction, video)) return true;
     const selector = direction === 'previous' ? '.ytp-prev-button' : '.ytp-next-button';
     if (click(selector)) return true;
+    if (direction === 'previous') {
+      video.currentTime = 0;
+      return true;
+    }
     setStatus(`${direction === 'previous' ? 'Previous' : 'Next'} video is unavailable.`);
     return false;
   };
@@ -375,15 +380,19 @@ void (async () => {
   const update = () => {
     follow();
     updateSkipAdButton();
-    const root = document.querySelector(site.captions);
-    const text = root ? [...root.querySelectorAll(site.line)].map((l) => l.textContent.trim()).join('\n') : '';
+    const text = CaptionPiPMedia.getVisibleText(document.querySelector(site.captions), site.line);
     if (cc.textContent !== text) cc.textContent = text;
   };
   const observer = new MutationObserver(update);
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-disabled', 'aria-label', 'class', 'disabled', 'hidden', 'style'] });
   document.addEventListener('playing', update, true);
 
-  function toggle() { return video.paused ? video.play() : video.pause(); }
+  function toggle() {
+    return CaptionPiPMedia.togglePlayback(video, (error) => {
+      setStatus(`Playback failed: ${error.message}`);
+      console.warn('CaptionPiP: playback failed:', error);
+    });
+  }
   async function takeScreenshot() {
     try {
       await CaptionPiPMedia.captureVideoFrame(video, d, window.URL);
