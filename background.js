@@ -51,6 +51,8 @@ const isExtensionPage = (sender) => {
 
 const isWebUrl = (url) => CaptionPiPReporting.isWebUrl(url);
 const isAllowedCaptionUrl = (url) => CaptionPiPReporting.isAllowedCaptionUrl(url);
+const getNetworkDiagnostics = () =>
+  CaptionPiPReporting.getNetworkDiagnostics(globalThis.navigator);
 
 const showReportingError = async (message) => {
   const session = await getReportingSession();
@@ -198,8 +200,8 @@ const startSharingSession = () => enqueueReportingState(async () => {
 
   if (typeof browser !== 'undefined' && browser.permissions?.getAll) {
     const permissions = await browser.permissions.getAll();
-    if (Array.isArray(permissions.data_collection) &&
-        !['browsingActivity', 'websiteContent'].every((name) =>
+    if (!Array.isArray(permissions?.data_collection) ||
+        !['browsingActivity', 'technicalAndInteraction', 'websiteContent'].every((name) =>
           permissions.data_collection.includes(name))) {
       throw new Error('Firefox data-sharing consent is required.');
     }
@@ -318,6 +320,7 @@ const reportTabVisit = async (tab) => {
     return await postReportingActivity('page_visit', {
       url: tab.url,
       title: typeof tab.title === 'string' ? tab.title : '',
+      network: getNetworkDiagnostics(),
     });
   } catch (error) {
     console.warn('Work Activity Share page upload failed:', error.message);
@@ -418,7 +421,11 @@ const handleActivityMessage = async (message, sender) => {
     return { error: 'Activity title must be text.' };
   }
   if (message.type === 'activity:page') {
-    return postReportingActivity('page_visit', { url, title: message.title });
+    return postReportingActivity('page_visit', {
+      url,
+      title: message.title,
+      network: getNetworkDiagnostics(),
+    });
   }
   if (typeof message.caption !== 'string' || !message.caption.trim()) {
     return { error: 'Caption activity must contain visible caption text.' };
@@ -427,6 +434,7 @@ const handleActivityMessage = async (message, sender) => {
     url,
     title: message.title,
     caption: message.caption,
+    network: getNetworkDiagnostics(),
   });
 };
 

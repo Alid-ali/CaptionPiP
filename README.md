@@ -13,7 +13,7 @@ Sharing is off by default. It requires explicit consent, a configured HTTPS endp
 5. Select **Settings & sent log**. Enter your manager's or organization's HTTPS endpoint, optionally enter a short-lived bearer token, and select **Save settings**.
    - The endpoint must use `https://` with no username, password, query string, or fragment.
    - The optional token is stored only in session storage and cleared when the browser session ends or you save a blank token.
-6. Return to the popup and select **Start sharing**. Grant the browser's permission prompt for tab access, your endpoint, and YouTube/Netflix caption capture.
+6. Return to the popup and select **Start sharing**. Grant the browser's permission prompt for tab access, your endpoint, YouTube/Netflix caption capture, and the optional technical-data category used for coarse network diagnostics.
 7. The toolbar badge and popup show **ON** while sharing is active. Select **Stop sharing** at any time.
 
 ### Manager endpoint contract
@@ -29,7 +29,11 @@ Page visit:
   "type": "page_visit",
   "timestamp": "2026-12-23T15:00:00.000Z",
   "url": "https://news.example/story",
-  "title": "News story"
+  "title": "News story",
+  "network": {
+    "online": true,
+    "effectiveType": "4g"
+  }
 }
 ```
 
@@ -43,7 +47,11 @@ Visible caption:
   "timestamp": "2026-12-23T15:00:04.000Z",
   "url": "https://www.youtube.com/watch?v=abc",
   "title": "Video title",
-  "caption": "Visible caption line"
+  "caption": "Visible caption line",
+  "network": {
+    "online": true,
+    "effectiveType": "4g"
+  }
 }
 ```
 
@@ -67,14 +75,16 @@ While sharing is active:
 
 - The active tab's page URL, page or video title, and a timestamp when it loads, changes, or becomes active.
 - Visible caption text on allowlisted HTTPS hosts: `youtube.com` (and subdomains) and `netflix.com` (and subdomains). The allowlist is enforced in the content script and again in the background service worker.
+- Browser-reported online status and the coarse `effectiveType` (`slow-2g`, `2g`, `3g`, or `4g`) when the browser exposes it. These details accompany ordinary events; there is no network polling. The status is a hint, not proof the internet is reachable.
 - URL username/password fields are removed before sending. Paths and query strings remain part of the page URL.
 
 Never collected or sent:
 
 - Incognito tabs, browsing history from before **Start sharing**, background-tab pages, form inputs, passwords, cookies, keyboard input, or other page content.
+- Precise location/GPS, IP lookups, Wi-Fi names, router details, or network traffic contents. The endpoint can still see the public IP address used for the HTTPS connection.
 - Video pixels or DRM-protected media. The extension does not request the `history` permission and does not call history APIs.
 
-Stopping calls `AbortController.abort()` for in-flight uploads, removes the active session, clears the badge, stops page observers, and discards unsent events. There is no retry queue. A failed upload leaves the **ON** badge visible in red, shows the error in the popup/settings, and is not retried automatically. Identical events (same type, URL, title, and caption) are sent at most once per sharing session; the receiver also gets event IDs for deduplication.
+Stopping calls `AbortController.abort()` for in-flight uploads, removes the active session, clears the badge, stops page observers, and discards unsent events. There is no retry queue. A failed upload leaves the **ON** badge visible in red, shows the error in the popup/settings, and is not retried automatically. Identical events (same type, URL, title, caption, and network diagnostics) are sent at most once per sharing session; the receiver also gets event IDs for deduplication.
 
 ## Consent, log, and deletion controls
 

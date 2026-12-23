@@ -4,11 +4,11 @@ Last updated: December 23, 2026
 
 ## What is shared
 
-Sharing is off until you explicitly agree and press **Start sharing**. While it is on, the extension records the active tab you visit: the page URL, page or video title, and a timestamp. On YouTube or Netflix it also records visible caption lines displayed by the page player.
+Sharing is off until you explicitly agree and press **Start sharing**. While it is on, the extension records the active tab you visit: the page URL, page or video title, and a timestamp. On YouTube or Netflix it also records visible caption lines displayed by the page player. Events include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. The online signal may not prove internet access.
 
 ## What is never shared
 
-The extension does not collect incognito activity, browsing history from before you press Start, form inputs, passwords, cookies, keyboard input, background-tab pages, or other page content. It never reads video pixels.
+The extension does not add precise location, GPS, IP lookups, Wi-Fi names, router details, or network traffic contents to event data. It does not collect incognito activity, browsing history from before you press Start, form inputs, passwords, cookies, keyboard input, background-tab pages, or other page content. It never reads video pixels. The reporting endpoint can still see the public IP address used for the HTTPS connection.
 
 ## Who receives it
 

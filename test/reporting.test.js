@@ -74,7 +74,7 @@ test('requests Firefox data consent as a separate user permission', async () => 
     },
   );
   assert.deepEqual(calls, [{
-    data_collection: ['browsingActivity', 'websiteContent'],
+    data_collection: ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
   }]);
 });
 
@@ -125,11 +125,39 @@ test('web URL check accepts HTTP and HTTPS only', () => {
   }
 });
 
+test('exposes only browser-reported online status and coarse connection type', () => {
+  assert.deepEqual(reporting.getNetworkDiagnostics({
+    onLine: false,
+    connection: {
+      effectiveType: '4g',
+      type: 'wifi',
+      downlink: 80,
+      rtt: 35,
+    },
+  }), {
+    online: false,
+    effectiveType: '4g',
+  });
+  assert.deepEqual(reporting.getNetworkDiagnostics({
+    onLine: true,
+    connection: { effectiveType: 'unknown' },
+  }), { online: true });
+  const unavailable = reporting.getNetworkDiagnostics({});
+  assert.equal(unavailable, undefined);
+  const event = reporting.createEvent('page_visit', {
+    url: 'https://example.test/',
+    title: 'Example',
+    network: unavailable,
+  }, 0, 'evt-no-network');
+  assert.equal(Object.hasOwn(event, 'network'), false);
+});
+
 test('creates a versioned page-visit event with an ID, ISO timestamp, and safe URL', () => {
   assert.deepEqual(
     reporting.createEvent('page_visit', {
       url: 'https://reader:secret@video.example/watch?episode=2',
       title: 'Video page',
+      network: { online: false, effectiveType: '3g' },
     }, 0, 'evt-1'),
     {
       version: 1,
@@ -138,8 +166,17 @@ test('creates a versioned page-visit event with an ID, ISO timestamp, and safe U
       timestamp: '1970-01-01T00:00:00.000Z',
       url: 'https://video.example/watch?episode=2',
       title: 'Video page',
+      network: { online: false, effectiveType: '3g' },
     },
   );
+});
+
+test('rejects network event fields beyond the approved coarse diagnostics', () => {
+  assert.throws(() => reporting.createEvent('page_visit', {
+    url: 'https://example.test/',
+    title: 'Example',
+    network: { online: true, ipAddress: '203.0.113.1' },
+  }), /network diagnostics/i);
 });
 
 test('creates a versioned caption event with visible caption text', () => {
@@ -196,11 +233,14 @@ test('fingerprints identical events together and distinct events apart', () => {
   const base = reporting.createEvent('page_visit', {
     url: 'https://example.test/a',
     title: 'Example',
+    network: { online: true, effectiveType: '4g' },
   }, 0, 'evt-1');
   const same = { ...base, id: 'evt-2', timestamp: '1970-01-01T00:00:01.000Z' };
   const otherUrl = { ...base, url: 'https://example.test/b' };
   const caption = { ...base, type: 'caption', caption: 'Hello' };
+  const otherNetwork = { ...base, network: { online: false, effectiveType: '3g' } };
   assert.equal(reporting.eventFingerprint(base), reporting.eventFingerprint(same));
   assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(otherUrl));
   assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(caption));
+  assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(otherNetwork));
 });

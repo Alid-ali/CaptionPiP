@@ -3,9 +3,10 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
-  const CONSENT_VERSION = 1;
+  const CONSENT_VERSION = 2;
   const RETENTION_DAYS = 90;
   const MAX_LOG_ENTRIES = 500;
+  const NETWORK_EFFECTIVE_TYPES = Object.freeze(['slow-2g', '2g', '3g', '4g']);
   const REQUIRED_PERMISSIONS = Object.freeze(['tabs']);
   const CAPTION_HOST_ALLOWLIST = Object.freeze(['youtube.com', 'netflix.com']);
   const CAPTION_ORIGINS = Object.freeze([
@@ -55,7 +56,7 @@
       ];
       if (firefoxPermissionsApi?.request) {
         requests.push(firefoxPermissionsApi.request({
-          data_collection: ['browsingActivity', 'websiteContent'],
+          data_collection: ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
         }));
       }
       const results = await Promise.all(requests);
@@ -82,6 +83,42 @@
     }
   };
 
+  const getNetworkDiagnostics = (navigatorLike) => {
+    const diagnostics = {};
+    if (typeof navigatorLike?.onLine === 'boolean') {
+      diagnostics.online = navigatorLike.onLine;
+    }
+    const effectiveType = navigatorLike?.connection?.effectiveType;
+    if (NETWORK_EFFECTIVE_TYPES.includes(effectiveType)) {
+      diagnostics.effectiveType = effectiveType;
+    }
+    return Object.keys(diagnostics).length ? diagnostics : undefined;
+  };
+
+  const normalizeNetworkDiagnostics = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        Object.keys(value).some((key) => !['online', 'effectiveType'].includes(key))) {
+      throw new Error('Reporting event network diagnostics are invalid.');
+    }
+    const diagnostics = {};
+    if (value.online !== undefined) {
+      if (typeof value.online !== 'boolean') {
+        throw new Error('Reporting event network diagnostics are invalid.');
+      }
+      diagnostics.online = value.online;
+    }
+    if (value.effectiveType !== undefined) {
+      if (!NETWORK_EFFECTIVE_TYPES.includes(value.effectiveType)) {
+        throw new Error('Reporting event network diagnostics are invalid.');
+      }
+      diagnostics.effectiveType = value.effectiveType;
+    }
+    if (Object.keys(diagnostics).length === 0) {
+      throw new Error('Reporting event network diagnostics are invalid.');
+    }
+    return diagnostics;
+  };
+
   const generateId = () => {
     if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
     return `evt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -106,6 +143,9 @@
       url: url.href,
       title: fields.title,
     };
+    if (fields.network !== undefined) {
+      event.network = normalizeNetworkDiagnostics(fields.network);
+    }
     if (type === 'page_visit') return event;
     if (type === 'caption' && typeof fields.caption === 'string') {
       event.caption = fields.caption;
@@ -134,6 +174,7 @@
     event?.url ?? '',
     event?.title ?? '',
     event?.caption ?? '',
+    event?.network ?? null,
   ]);
 
   return {
@@ -147,6 +188,7 @@
     createDeletionRequest,
     createEvent,
     eventFingerprint,
+    getNetworkDiagnostics,
     isAllowedCaptionUrl,
     isWebUrl,
     normalizeEndpoint,

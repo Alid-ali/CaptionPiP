@@ -56,7 +56,7 @@ test('declares Firefox data collection as optional and requires consent', () => 
   );
   assert.deepEqual(
     manifest.browser_specific_settings.gecko.data_collection_permissions.optional,
-    ['browsingActivity', 'websiteContent'],
+    ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
   );
 });
 
@@ -83,7 +83,8 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   assert.match(html, /Who receives it/);
   assert.match(html, /How long it is kept/);
   assert.match(html, /90 days/);
-  assert.match(html, /Never shared/);
+  assert.match(html, /Never collected in event data/);
+  assert.match(html, /browser-reported online status/);
 });
 
 test('privacy notice and README cover exclusions, retention, YouTube, Netflix, and secrets', () => {
@@ -95,6 +96,10 @@ test('privacy notice and README cover exclusions, retention, YouTube, Netflix, a
       /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
       assert.match(text, pattern);
     }
+  }
+  for (const text of [privacy, privacyHtml, read('popup.html'), read('options.html')]) {
+    assert.match(text, /browser-reported online status/i);
+    assert.match(text, /public IP address/i);
   }
   for (const pattern of [/Setup/i, /Load unpacked/i, /Start sharing/i, /deletion_request/i,
     /Idempotency-Key/i, /in-page navigation/i, /Netflix/, /shared secret/i]) {

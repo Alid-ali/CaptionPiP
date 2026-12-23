@@ -144,6 +144,7 @@ const createBackground = async (options = {}) => {
       error: (...args) => logs.error.push(args.map(String).join(' ')),
     },
   };
+  if (options.navigator) context.navigator = options.navigator;
   context.importScripts = (...scripts) => {
     for (const script of scripts) {
       importedScripts.push(script);
@@ -287,6 +288,24 @@ test('does not upload before consent and Start, and never activates without perm
   assert.notEqual(background.badgeText(), 'ON');
 });
 
+test('requires renewed consent before sharing the new network diagnostics', async () => {
+  const background = await createBackground({
+    local: {
+      reportingEndpoint: 'https://manager.example/api/events',
+      reportingConsent: {
+        version: 1,
+        agreedAt: '2026-12-23T00:00:00.000Z',
+      },
+    },
+  });
+
+  assert.equal((await background.getState()).consent.current, false);
+  const response = await background.send({ type: 'reporting:start' });
+  assert.match(response.error, /consent notice/i);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
+  assert.equal(background.fetchCalls.length, 0);
+});
+
 test('does not start when required browser permissions were denied', async () => {
   const background = await createBackground({
     local: consentedLocal(),
@@ -307,13 +326,22 @@ test('does not start when required browser permissions were denied', async () =>
 });
 
 test('requires Firefox data-sharing consent in addition to API permissions', async () => {
-  const background = await createBackground({
-    local: consentedLocal(),
-    browser: { permissions: { getAll: async () => ({ data_collection: [] }) } },
-  });
-  const response = await background.send({ type: 'reporting:start' });
-  assert.match(response.error, /Firefox data-sharing consent/);
-  assert.equal(background.sessionData.captionpipReporting, undefined);
+  for (const dataCollection of [
+    ['browsingActivity', 'websiteContent'],
+    undefined,
+  ]) {
+    const background = await createBackground({
+      local: consentedLocal(),
+      browser: {
+        permissions: {
+          getAll: async () => ({ data_collection: dataCollection }),
+        },
+      },
+    });
+    const response = await background.send({ type: 'reporting:start' });
+    assert.match(response.error, /Firefox data-sharing consent/);
+    assert.equal(background.sessionData.captionpipReporting, undefined);
+  }
 });
 
 test('start shows ON, captures the active page, and sends authenticated JSON without cookies', async () => {
@@ -364,6 +392,38 @@ test('start shows ON, captures the active page, and sends authenticated JSON wit
   assert.equal(state.hasToken, true);
   assert.equal(JSON.stringify(state).includes('session-token'), false);
   assert.equal(JSON.stringify(background.localData).includes('session-token'), false);
+});
+
+test('attaches only browser-reported coarse diagnostics, never content-message network fields', async () => {
+  const background = await createBackground({
+    local: consentedLocal(),
+    navigator: {
+      onLine: false,
+      connection: {
+        effectiveType: '2g',
+        type: 'wifi',
+        downlink: 50,
+        rtt: 20,
+      },
+    },
+  });
+  await background.send({ type: 'reporting:start' });
+
+  const response = await background.send({
+    type: 'activity:page',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+    network: { online: true, effectiveType: '4g', ipAddress: '203.0.113.1' },
+    location: { latitude: 12.34, longitude: 56.78 },
+  }, contentSender());
+
+  assert.equal(response.sent, true);
+  assert.deepEqual(fetchBody(background.fetchCalls[0]).network, {
+    online: false,
+    effectiveType: '2g',
+  });
+  assert.equal(JSON.stringify(fetchBody(background.fetchCalls[0])).includes('203.0.113.1'), false);
+  assert.equal(JSON.stringify(fetchBody(background.fetchCalls[0])).includes('latitude'), false);
 });
 
 test('does not start twice while already active', async () => {
@@ -809,12 +869,18 @@ test('blocks settings changes while sharing is active', async () => {
 
 test('records explicit consent only for the current version', async () => {
   const background = await createBackground();
-  const wrong = await background.send({ type: 'reporting:consent-agree', version: 99 });
+  const wrong = await background.send({
+    type: 'reporting:consent-agree',
+    version: reporting.CONSENT_VERSION - 1,
+  });
   assert.match(wrong.error, /version/);
   assert.equal(background.localData.reportingConsent, undefined);
-  const ok = await background.send({ type: 'reporting:consent-agree', version: 1 });
+  const ok = await background.send({
+    type: 'reporting:consent-agree',
+    version: reporting.CONSENT_VERSION,
+  });
   assert.equal(ok.consented, true);
-  assert.equal(background.localData.reportingConsent.version, 1);
+  assert.equal(background.localData.reportingConsent.version, reporting.CONSENT_VERSION);
   assert.equal(Number.isFinite(Date.parse(background.localData.reportingConsent.agreedAt)), true);
 });
 
