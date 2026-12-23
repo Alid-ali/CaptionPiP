@@ -359,11 +359,26 @@ test('downloads the active video frame as a PNG', async () => {
 
   assert.deepEqual(calls[0], ['drawImage', video, 0, 0, 1280, 720]);
   assert.match(anchor.download, /^captionpip-\d+\.png$/);
+  assert.equal(anchor.target, '_blank');
   assert.equal(anchor.href, 'blob:captionpip-frame');
   assert.ok(calls.some(([action]) => action === 'click'));
   assert.ok(calls.some(([action]) => action === 'remove'));
   timers[0]();
   assert.deepEqual(revoked, ['blob:captionpip-frame']);
+});
+
+test('downloads PiP video captures through the opener document', async () => {
+  const pip = createCaptureDocument((callback) => callback({ type: 'image/png' }));
+  const opener = createCaptureDocument(() => {});
+  const URL = { createObjectURL: () => 'blob:captionpip-frame', revokeObjectURL: () => {} };
+  const video = { readyState: 2, videoWidth: 640, videoHeight: 360 };
+
+  await mediaFunction('captureVideoFrame')(video, pip.document, URL, opener.document);
+
+  assert.deepEqual(pip.calls[0], ['drawImage', video, 0, 0, 640, 360]);
+  assert.equal(pip.calls.some(([action]) => action === 'append'), false);
+  assert.equal(opener.calls.some(([action]) => action === 'append'), true);
+  assert.equal(opener.calls.some(([action]) => action === 'click'), true);
 });
 
 test('rejects screenshot capture when no video frame is ready', async () => {

@@ -6,7 +6,16 @@ test('declares storage permission for saved caption settings', () => {
   assert.ok(manifest.permissions.includes('storage'));
 });
 
-test('uses only the Manifest V3 service worker background', () => {
+test('supports Chrome service workers and Firefox MV3 background scripts', () => {
   assert.equal(manifest.background.service_worker, 'background.js');
-  assert.equal(Object.hasOwn(manifest.background, 'scripts'), false);
+  assert.deepEqual(manifest.background.scripts, ['background.js']);
+});
+
+test('sets the Firefox desktop minimum while retaining data-collection metadata', () => {
+  assert.equal(manifest.browser_specific_settings.gecko.id, '@captionpip');
+  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, '153.0');
+  assert.deepEqual(
+    manifest.browser_specific_settings.gecko.data_collection_permissions.required,
+    ['none'],
+  );
 });
