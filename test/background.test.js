@@ -15,6 +15,149 @@ test('does not return the asynchronous PiP startup promise to script injection',
   assert.equal(result, undefined);
 });
 
+test('tries to open Full mode directly without showing the page prompt', () => {
+  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
+  const calls = [];
+  const attached = [];
+  const video = {};
+  const createElement = () => {
+    const handlers = new Map();
+    const element = {
+      handlers,
+      textContent: '',
+      append: () => {},
+      attachShadow: () => ({ append: () => {} }),
+      addEventListener: (type, handler) => handlers.set(type, handler),
+      setAttribute: () => {},
+      remove: () => {},
+    };
+    return element;
+  };
+  const document = {
+    pictureInPictureElement: null,
+    querySelector: () => video,
+    createElement,
+    documentElement: { append: (element) => attached.push(element) },
+  };
+
+  vm.runInNewContext(source, {
+    window: {
+      documentPictureInPicture: {
+        requestWindow: () => {
+          calls.push('requestWindow');
+          return new Promise(() => {});
+        },
+      },
+    },
+    document,
+    location: { hostname: 'www.youtube.com' },
+    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
+    console: { warn: () => {}, error: () => {} },
+  });
+
+  assert.deepEqual(calls, ['requestWindow']);
+  assert.deepEqual(attached, []);
+});
+
+test('shows a single Full-mode retry button only when direct opening fails', async () => {
+  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
+  const elements = [];
+  const attached = [];
+  const video = {};
+  let requestCount = 0;
+  const createElement = () => {
+    const handlers = new Map();
+    const element = {
+      handlers,
+      textContent: '',
+      append: () => {},
+      attachShadow: () => ({ append: () => {} }),
+      addEventListener: (type, handler) => handlers.set(type, handler),
+      setAttribute: () => {},
+      remove: () => {},
+    };
+    elements.push(element);
+    return element;
+  };
+  const document = {
+    pictureInPictureElement: null,
+    getElementById: () => attached[0],
+    querySelector: () => video,
+    createElement,
+    documentElement: { append: (element) => attached.push(element) },
+  };
+
+  const context = {
+    window: {
+      documentPictureInPicture: {
+        requestWindow: async () => {
+          requestCount++;
+          if (requestCount > 1) return new Promise(() => {});
+          throw Object.assign(new Error('User activation required'), { name: 'NotAllowedError' });
+        },
+      },
+    },
+    document,
+    location: { hostname: 'www.youtube.com' },
+    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
+    console: { warn: () => {}, error: () => {} },
+  };
+  vm.runInNewContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(attached.length, 1);
+  assert.equal(elements.some((element) => element.textContent === 'Open Full PiP'), true);
+  assert.equal(elements.some((element) => element.textContent === 'Full mode'), false);
+  vm.runInNewContext(source, context);
+  assert.equal(requestCount, 2);
+});
+
+test('clears the Full-mode PiP document title instead of exposing the source URL', async () => {
+  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
+  const elements = [];
+  const video = {};
+  const pipDocument = {
+    title: 'https://example.test/watch',
+    head: { append: () => {} },
+    createElement: () => ({ textContent: '' }),
+  };
+  const createElement = () => {
+    const handlers = new Map();
+    const element = {
+      handlers,
+      textContent: '',
+      append: () => {},
+      attachShadow: () => ({ append: () => {} }),
+      addEventListener: (type, handler) => handlers.set(type, handler),
+      setAttribute: () => {},
+      remove: () => {},
+    };
+    elements.push(element);
+    return element;
+  };
+
+  vm.runInNewContext(source, {
+    window: {
+      documentPictureInPicture: {
+        requestWindow: async () => ({ document: pipDocument }),
+      },
+    },
+    document: {
+      pictureInPictureElement: null,
+      querySelector: () => video,
+      createElement,
+      documentElement: { append: () => {} },
+    },
+    location: { hostname: 'www.youtube.com' },
+    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
+    console: { warn: () => {}, error: () => {} },
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(pipDocument.title, '');
+});
+
 test('starts PiP before loading settings and sends settings into the page', async () => {
   let listener;
   const calls = [];

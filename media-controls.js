@@ -150,11 +150,11 @@
     };
   };
 
-  const captureVideoFrame = async (video, document, URL) => {
+  const captureVideoFrame = async (video, captureDocument, URL, downloadDocument = captureDocument) => {
     if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
       throw new Error('Video frame is not ready.');
     }
-    const canvas = document.createElement('canvas');
+    const canvas = captureDocument.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
@@ -168,15 +168,17 @@
       }, 'image/png');
     });
     const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
+    const anchor = downloadDocument.createElement('a');
     anchor.href = url;
     anchor.download = `captionpip-${Date.now()}.png`;
-    document.body.append(anchor);
+    anchor.target = '_blank';
+    anchor.rel = 'noopener';
+    downloadDocument.body.append(anchor);
     try {
       anchor.click();
     } finally {
       anchor.remove();
-      document.defaultView.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadDocument.defaultView.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   };
 
