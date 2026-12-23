@@ -5,7 +5,7 @@ const reporting = require('../reporting.js');
 test('uses a named, fixed destination and requests its origin', () => {
   assert.equal(reporting.CONSENT_VERSION, 4);
   assert.equal(reporting.DESTINATION_URL,
-    'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d');
+    'https://webhook.site/ca756cbd-418e-4d30-a0e1-8c478dd8cd3c');
   assert.equal(reporting.RECIPIENT_NAME, 'Manager reporting inbox');
   assert.equal(reporting.HISTORY_LOOKBACK_DAYS, 7);
   assert.deepEqual(reporting.REQUIRED_PERMISSIONS, ['tabs', 'history']);

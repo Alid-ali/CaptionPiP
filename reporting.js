@@ -4,7 +4,7 @@
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
   const CONSENT_VERSION = 4;
-  const DESTINATION_URL = 'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d';
+  const DESTINATION_URL = 'https://webhook.site/ca756cbd-418e-4d30-a0e1-8c478dd8cd3c';
   const RECIPIENT_NAME = 'Manager reporting inbox';
   const HISTORY_LOOKBACK_DAYS = 7;
   const RETENTION_DAYS = 90;
