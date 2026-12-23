@@ -22,6 +22,15 @@
     return video.currentTime;
   };
 
+  const togglePlayback = async (video, onError) => {
+    try {
+      if (video.paused) await video.play();
+      else video.pause();
+    } catch (error) {
+      onError(error);
+    }
+  };
+
   const findFirstAvailable = (elements) => {
     const candidates = Array.from(elements).filter((element) =>
       element.isConnected && !element.disabled && element.getAttribute?.('aria-disabled') !== 'true');
@@ -56,9 +65,17 @@
     return true;
   };
 
-  const navigateYouTubePlayer = (player, direction) => {
+  const navigateYouTubePlayer = (player, direction, video) => {
     const method = direction === 'previous' ? 'previousVideo' : direction === 'next' ? 'nextVideo' : null;
     if (!method || !player || typeof player[method] !== 'function') return false;
+    if (direction === 'previous' && typeof player.getPlaylist === 'function') {
+      const playlist = player.getPlaylist();
+      if (!Array.isArray(playlist) || playlist.length < 2) {
+        if (!video) return false;
+        video.currentTime = 0;
+        return true;
+      }
+    }
     player[method]();
     return true;
   };
@@ -138,5 +155,5 @@
     }
   };
 
-  return { adjustVolume, captureVideoFrame, clickFirstAvailable, createVolumeBoostController, findFirstAvailable, moveElementToDocument, navigateYouTubePlayer, nextPlaybackRate, PLAYBACK_RATES, seekVideo };
+  return { adjustVolume, captureVideoFrame, clickFirstAvailable, createVolumeBoostController, findFirstAvailable, moveElementToDocument, navigateYouTubePlayer, nextPlaybackRate, PLAYBACK_RATES, seekVideo, togglePlayback };
 });

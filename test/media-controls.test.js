@@ -106,6 +106,40 @@ test('cycles playback rates and wraps from the fastest speed', () => {
   assert.equal(nextPlaybackRate(5), 1);
 });
 
+test('reports rejected playback requests from the PiP control', async () => {
+  const togglePlayback = mediaFunction('togglePlayback');
+  const failure = new Error('Playback was denied');
+  let playCalls = 0;
+  let reportedError;
+  const video = {
+    paused: true,
+    play: async () => {
+      playCalls++;
+      throw failure;
+    },
+    pause: () => assert.fail('must not pause a paused video'),
+  };
+
+  await togglePlayback(video, (error) => { reportedError = error; });
+
+  assert.equal(playCalls, 1);
+  assert.equal(reportedError, failure);
+});
+
+test('pauses active video from the PiP playback control', async () => {
+  const togglePlayback = mediaFunction('togglePlayback');
+  let pauseCalls = 0;
+  const video = {
+    paused: false,
+    play: () => assert.fail('must not play an active video'),
+    pause: () => { pauseCalls++; },
+  };
+
+  await togglePlayback(video, (error) => assert.fail(error));
+
+  assert.equal(pauseCalls, 1);
+});
+
 test('adjusts media volume in five-percent steps and clamps at zero and one', () => {
   const adjustVolume = mediaFunction('adjustVolume');
   const video = { volume: 0.5 };
@@ -215,6 +249,7 @@ test('navigates through the YouTube player API when available', () => {
   const navigateYouTubePlayer = mediaFunction('navigateYouTubePlayer');
   const actions = [];
   const player = {
+    getPlaylist: () => ['first', 'second'],
     previousVideo: () => actions.push('previous'),
     nextVideo: () => actions.push('next'),
   };
@@ -223,6 +258,20 @@ test('navigates through the YouTube player API when available', () => {
   assert.equal(navigateYouTubePlayer(player, 'next'), true);
   assert.equal(navigateYouTubePlayer({}, 'next'), false);
   assert.deepEqual(actions, ['previous', 'next']);
+});
+
+test('restarts the current video when YouTube has no previous playlist item', () => {
+  const navigateYouTubePlayer = mediaFunction('navigateYouTubePlayer');
+  let previousCalls = 0;
+  const player = {
+    getPlaylist: () => [],
+    previousVideo: () => { previousCalls++; },
+  };
+  const video = { currentTime: 42 };
+
+  assert.equal(navigateYouTubePlayer(player, 'previous', video), true);
+  assert.equal(video.currentTime, 0);
+  assert.equal(previousCalls, 0);
 });
 
 const createCaptureDocument = (toBlob) => {
