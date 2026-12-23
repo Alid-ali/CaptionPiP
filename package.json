@@ -1,0 +1,11 @@
+{
+  "name": "captionpip",
+  "version": "1.0.0",
+  "description": "",
+  "main": "background.js",
+  "scripts": {
+    "test": "node --test test/background.test.js test/content.test.js test/manifest.test.js test/settings.test.js test/media-controls.test.js"
+  },
+  "keywords": [],
+  "type": "commonjs"
+}
