@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const reporting = require('../reporting.js');
 
 test('uses a named, fixed destination and requests its origin', () => {
-  assert.equal(reporting.CONSENT_VERSION, 3);
+  assert.equal(reporting.CONSENT_VERSION, 4);
   assert.equal(reporting.DESTINATION_URL,
     'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d');
   assert.equal(reporting.RECIPIENT_NAME, 'Manager reporting inbox');
+  assert.equal(reporting.HISTORY_LOOKBACK_DAYS, 7);
+  assert.deepEqual(reporting.REQUIRED_PERMISSIONS, ['tabs', 'history']);
   assert.deepEqual(reporting.requiredOrigins(reporting.DESTINATION_URL), [
     'https://webhook.site/*',
     'https://*.youtube.com/*',
@@ -51,7 +53,7 @@ test('rejects invalid endpoints before asking for permissions', () => {
   assert.deepEqual(calls, []);
 });
 
-test('requests only tabs and the configured endpoint plus YouTube and Netflix origins', async () => {
+test('requests tab and history access plus the configured endpoint and caption-site origins', async () => {
   const calls = [];
   const granted = await reporting.requestSharingPermissions(
     'https://manager.example/api/events',
@@ -64,13 +66,31 @@ test('requests only tabs and the configured endpoint plus YouTube and Netflix or
   );
   assert.equal(granted, true);
   assert.deepEqual(calls, [{
-    permissions: ['tabs'],
+    permissions: ['tabs', 'history'],
     origins: [
       'https://manager.example/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
     ],
   }]);
+});
+
+test('reads only browser, OS, and language strings', () => {
+  assert.deepEqual(reporting.getBrowserInfo({
+    userAgent: 'Browser/1',
+    platform: 'Example OS',
+    language: 'en-US',
+    hardwareConcurrency: 32,
+  }), {
+    userAgent: 'Browser/1',
+    platform: 'Example OS',
+    language: 'en-US',
+  });
+  assert.deepEqual(reporting.getBrowserInfo({ userAgent: 4, platform: null }), {
+    userAgent: '',
+    platform: '',
+    language: '',
+  });
 });
 
 test('requests Firefox data consent as a separate user permission', async () => {
@@ -206,6 +226,54 @@ test('creates a versioned caption event with visible caption text', () => {
     title: 'Video title',
     caption: 'Visible line',
   });
+
+  test('creates browser-info events for the session URL', () => {
+    assert.deepEqual(reporting.createEvent('browser_info', {
+      url: 'about:session',
+      title: 'Browser info',
+      userAgent: 'Browser/1',
+      platform: 'Example OS',
+      language: 'en-US',
+    }, 0, 'evt-browser'), {
+      version: 1,
+      id: 'evt-browser',
+      type: 'browser_info',
+      timestamp: '1970-01-01T00:00:00.000Z',
+      url: 'about:session',
+      title: 'Browser info',
+      userAgent: 'Browser/1',
+      platform: 'Example OS',
+      language: 'en-US',
+    });
+  });
+
+  test('normalizes duration and history event fields', () => {
+    assert.equal(reporting.createEvent('page_duration', {
+      url: 'https://video.example/watch',
+      title: 'Video',
+      durationMs: 1200.6,
+    }, 0, 'evt-duration').durationMs, 1201);
+    assert.equal(reporting.createEvent('page_duration', {
+      url: 'https://video.example/watch',
+      title: 'Video',
+      durationMs: -2,
+    }, 0, 'evt-duration-negative').durationMs, 0);
+    assert.deepEqual(reporting.createEvent('history_entry', {
+      url: 'https://www.youtube.com/watch?v=abc',
+      title: 'Video',
+      lastVisitTime: 1000,
+      visitCount: 3,
+    }, 0, 'evt-history'), {
+      version: 1,
+      id: 'evt-history',
+      type: 'history_entry',
+      timestamp: '1970-01-01T00:00:00.000Z',
+      url: 'https://www.youtube.com/watch?v=abc',
+      title: 'Video',
+      lastVisitTime: '1970-01-01T00:00:01.000Z',
+      visitCount: 3,
+    });
+  });
 });
 
 test('generates a non-empty event ID by default', () => {
@@ -255,4 +323,12 @@ test('fingerprints identical events together and distinct events apart', () => {
   assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(otherUrl));
   assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(caption));
   assert.notEqual(reporting.eventFingerprint(base), reporting.eventFingerprint(otherNetwork));
+  assert.notEqual(
+    reporting.eventFingerprint({ ...base, type: 'page_duration', durationMs: 1000 }),
+    reporting.eventFingerprint({ ...base, type: 'page_duration', durationMs: 2000 }),
+  );
+  assert.notEqual(
+    reporting.eventFingerprint({ ...base, type: 'history_entry', lastVisitTime: 'a' }),
+    reporting.eventFingerprint({ ...base, type: 'history_entry', lastVisitTime: 'b' }),
+  );
 });

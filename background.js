@@ -9,10 +9,12 @@ const REPORTING_TOKEN_KEY = 'reportingToken';
 const REPORTING_CONSENT_KEY = 'reportingConsent';
 const REPORTING_LOG_KEY = 'activityLog';
 const REPORTING_DELETION_KEY = 'activityDeletion';
+const REPORTING_PAGE_STARTS_KEY = 'reportingPageStarts';
 const SHARING_STOPPED = 'sharing-stopped';
 const UPLOAD_TIMEOUT_MS = 15000;
 const reportingControllers = new Set();
 let reportingStateQueue = Promise.resolve();
+let reportingPageTimingQueue = Promise.resolve();
 
 const getDestination = () => {
   const url = CaptionPiPReporting.normalizeEndpoint(CaptionPiPReporting.DESTINATION_URL);
@@ -63,6 +65,105 @@ const isWebUrl = (url) => CaptionPiPReporting.isWebUrl(url);
 const isAllowedCaptionUrl = (url) => CaptionPiPReporting.isAllowedCaptionUrl(url);
 const getNetworkDiagnostics = () =>
   CaptionPiPReporting.getNetworkDiagnostics(globalThis.navigator);
+
+const getBrowserInfo = () => CaptionPiPReporting.getBrowserInfo(globalThis.navigator);
+
+const updatePageStarts = (update) => {
+  const run = reportingPageTimingQueue.then(async () => {
+    const stored = await chrome.storage.session.get(REPORTING_PAGE_STARTS_KEY);
+    const storedStarts = stored[REPORTING_PAGE_STARTS_KEY];
+    const starts = storedStarts && typeof storedStarts === 'object' && !Array.isArray(storedStarts)
+      ? { ...storedStarts }
+      : {};
+    const result = update(starts);
+    if (Object.keys(starts).length) {
+      await chrome.storage.session.set({ [REPORTING_PAGE_STARTS_KEY]: starts });
+    } else {
+      await chrome.storage.session.remove(REPORTING_PAGE_STARTS_KEY);
+    }
+    return result;
+  });
+  reportingPageTimingQueue = run.catch(() => {});
+  return run;
+};
+
+const sendPageDuration = async (entry) => {
+  const durationMs = Date.now() - entry.startedAt;
+  if (!Number.isFinite(durationMs) || durationMs < 1000) return;
+  await postReportingActivity('page_duration', {
+    url: entry.url,
+    title: entry.title,
+    durationMs,
+  }).catch((error) => console.warn('Work Activity Share: duration upload failed:', error.message));
+};
+
+const flushPageDuration = async (tabId) => {
+  const entry = await updatePageStarts((starts) => {
+    const previous = starts[tabId];
+    delete starts[tabId];
+    return previous;
+  });
+  if (entry) await sendPageDuration(entry);
+};
+
+const flushAllPageDurations = async () => {
+  const entries = await updatePageStarts((starts) => {
+    const previous = Object.values(starts);
+    for (const tabId of Object.keys(starts)) delete starts[tabId];
+    return previous;
+  });
+  await Promise.all(entries.map(sendPageDuration));
+};
+
+const trackPageDuration = async (tab) => {
+  const tabId = String(tab.id);
+  const title = typeof tab.title === 'string' ? tab.title : '';
+  const previous = await updatePageStarts((starts) => {
+    const entry = starts[tabId];
+    if (entry?.url === tab.url) {
+      entry.title = title;
+      return null;
+    }
+    starts[tabId] = { url: tab.url, title, startedAt: Date.now() };
+    return entry;
+  });
+  if (previous) await sendPageDuration(previous);
+};
+
+const sendHistoryBatch = async () => {
+  if (!chrome.history?.search) return;
+  const startTime = Date.now() -
+    CaptionPiPReporting.HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
+  for (const domain of CaptionPiPReporting.CAPTION_HOST_ALLOWLIST) {
+    let items;
+    try {
+      items = await chrome.history.search({ text: domain, startTime, maxResults: 200 });
+    } catch (error) {
+      console.warn('Work Activity Share: history search failed:', error.message);
+      continue;
+    }
+    for (const item of items) {
+      if (!isAllowedCaptionUrl(item.url) || !Number.isFinite(item.lastVisitTime) ||
+          item.lastVisitTime < startTime) continue;
+      await postReportingActivity('history_entry', {
+        url: item.url,
+        title: item.title || '',
+        lastVisitTime: item.lastVisitTime,
+        visitCount: item.visitCount,
+      }).catch((error) => console.warn('Work Activity Share: history upload failed:', error.message));
+    }
+  }
+};
+
+const sendBrowserInfo = async () => {
+  const info = getBrowserInfo();
+  if (!Object.values(info).some(Boolean)) return;
+  await postReportingActivity('browser_info', {
+    url: 'about:session',
+    title: 'Browser info',
+    ...info,
+  }).catch((error) => console.warn('Work Activity Share: browser info upload failed:', error.message));
+};
 
 const showReportingError = async (message) => {
   const session = await getReportingSession();
@@ -204,7 +305,7 @@ const startSharingSession = () => enqueueReportingState(async () => {
     origins,
   });
   if (!permitted) {
-    throw new Error('Grant tab access, endpoint access, and YouTube/Netflix access before starting sharing.');
+    throw new Error('Grant tab/history access, endpoint access, and YouTube/Netflix access before starting sharing.');
   }
 
   if (typeof browser !== 'undefined' && browser.permissions?.getAll) {
@@ -233,18 +334,21 @@ const startSharingSession = () => enqueueReportingState(async () => {
   return session;
 });
 
-const stopSharingSession = () => enqueueReportingState(async () => {
-  for (const controller of reportingControllers) {
-    try {
-      controller.abort(SHARING_STOPPED);
-    } catch {
-      // Already settled.
+const stopSharingSession = async () => {
+  await flushAllPageDurations();
+  return enqueueReportingState(async () => {
+    for (const controller of reportingControllers) {
+      try {
+        controller.abort(SHARING_STOPPED);
+      } catch {
+        // Already settled.
+      }
     }
-  }
-  await chrome.storage.session.remove([REPORTING_SESSION_KEY, REPORTING_ERROR_KEY]);
-  await setSharingBadge('');
-  return { stopped: true };
-});
+    await chrome.storage.session.remove([REPORTING_SESSION_KEY, REPORTING_ERROR_KEY]);
+    await setSharingBadge('');
+    return { stopped: true };
+  });
+};
 
 const saveReportingSettings = (message) => enqueueReportingState(async () => {
   const session = await getReportingSession();
@@ -323,8 +427,15 @@ const requestDeletion = async () => {
 };
 
 const reportTabVisit = async (tab) => {
-  if (!tab || tab.incognito || !isWebUrl(tab.url)) return { sent: false };
+  if (!tab || tab.incognito) return { sent: false };
+  if (typeof tab.id === 'number') {
+    const stored = await chrome.storage.session.get(REPORTING_PAGE_STARTS_KEY);
+    const previous = stored[REPORTING_PAGE_STARTS_KEY]?.[tab.id];
+    if (previous && previous.url !== tab.url) await flushPageDuration(tab.id);
+  }
+  if (!isWebUrl(tab.url)) return { sent: false };
   try {
+    if (typeof tab.id === 'number') await trackPageDuration(tab);
     return await postReportingActivity('page_visit', {
       url: tab.url,
       title: typeof tab.title === 'string' ? tab.title : '',
@@ -417,6 +528,11 @@ chrome.tabs?.onActivated?.addListener((activeInfo) =>
     console.warn('Work Activity Share: tab activation failed:', error.message);
   }));
 
+chrome.tabs?.onRemoved?.addListener((tabId) =>
+  flushPageDuration(tabId).catch((error) => {
+    console.warn('Work Activity Share: tab duration flush failed:', error.message);
+  }));
+
 const handleActivityMessage = async (message, sender) => {
   if (sender.frameId !== 0 || !sender.tab || sender.tab.incognito) {
     return { error: 'Caption sharing is limited to active YouTube and Netflix tabs.' };
@@ -468,6 +584,8 @@ const handleExtensionMessage = async (message) => {
       await captureActiveTab().catch((error) => {
         console.warn('Work Activity Share: could not capture the active tab:', error.message);
       });
+      await sendBrowserInfo();
+      await sendHistoryBatch();
       return { active: true };
     case 'reporting:stop':
       await stopSharingSession();

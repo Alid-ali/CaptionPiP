@@ -35,6 +35,7 @@ const createBackground = async (options = {}) => {
   const fetchCalls = [];
   const scriptCalls = [];
   const tabMessages = [];
+  const historySearchCalls = [];
   const permissionContainsCalls = [];
   const logs = { warn: [], error: [] };
   const listeners = {};
@@ -118,6 +119,7 @@ const createBackground = async (options = {}) => {
     tabs: {
       onUpdated: register('tabUpdated'),
       onActivated: register('tabActivated'),
+      onRemoved: register('tabRemoved'),
       query: async (query) => query.active ? tabState.active : tabState.all,
       get: async (tabId) => {
         if (!tabState.byId.has(tabId)) throw new Error('No tab with that ID.');
@@ -127,13 +129,24 @@ const createBackground = async (options = {}) => {
         tabMessages.push({ tabId, message });
       },
     },
+    history: {
+      search: async (query) => {
+        historySearchCalls.push(plain(query));
+        if (options.historySearch) return options.historySearch(query);
+        return options.historyItems || [];
+      },
+    },
   };
 
   const context = {
     chrome,
     fetch: fetchMock,
     URL,
-    Date,
+    Date: options.dateNow
+      ? class extends Date {
+        static now() { return options.dateNow(); }
+      }
+      : Date,
     AbortController,
     AbortSignal,
     setTimeout,
@@ -172,6 +185,7 @@ const createBackground = async (options = {}) => {
     badgeText,
     chrome,
     fetchCalls,
+    historySearchCalls,
     importedScripts,
     getState,
     listeners,
@@ -336,17 +350,180 @@ test('does not start when required browser permissions were denied', async () =>
     permissionsGranted: false,
   });
   const response = await background.send({ type: 'reporting:start' });
-  assert.match(response.error, /Grant tab access/);
+  assert.match(response.error, /Grant tab\/history access/);
   assert.equal(background.sessionData.captionpipReporting, undefined);
   assert.equal(background.fetchCalls.length, 0);
   assert.deepEqual(background.permissionContainsCalls, [{
-    permissions: ['tabs'],
+    permissions: ['tabs', 'history'],
     origins: [
       'https://webhook.site/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
     ],
   }]);
+});
+
+test('Start sends browser info and only recent allowlisted YouTube and Netflix history', async () => {
+  const now = Date.now();
+  const background = await createBackground({
+    local: consentedLocal(),
+    navigator: {
+      userAgent: 'Browser/1',
+      platform: 'Example OS',
+      language: 'en-US',
+    },
+    historySearch: async ({ text }) => text === 'youtube.com'
+      ? [
+        {
+          url: 'https://www.youtube.com/watch?v=abc',
+          title: 'Video',
+          lastVisitTime: now - 60_000,
+          visitCount: 4,
+        },
+        {
+          url: 'https://youtube.com.evil.example/watch?v=bad',
+          title: 'Not YouTube',
+          lastVisitTime: now - 30_000,
+          visitCount: 1,
+        },
+        {
+          url: 'https://www.youtube.com/watch?v=old',
+          title: 'Outside lookback',
+          lastVisitTime: now - 8 * 24 * 60 * 60 * 1000,
+          visitCount: 1,
+        },
+      ]
+      : [{
+        url: 'https://www.netflix.com/watch/123',
+        title: 'Series',
+        lastVisitTime: now - 120_000,
+        visitCount: 2,
+      }],
+  });
+
+  const result = await background.send({ type: 'reporting:start' });
+  assert.equal(result.active, true);
+  assert.deepEqual(background.historySearchCalls.map(({ text, maxResults }) => [text, maxResults]), [
+    ['youtube.com', 200],
+    ['netflix.com', 200],
+  ]);
+  assert.ok(background.historySearchCalls.every(({ startTime }) =>
+    startTime >= now - 7 * 24 * 60 * 60 * 1000 &&
+    startTime <= Date.now() - 7 * 24 * 60 * 60 * 1000));
+
+  const events = background.fetchCalls.map(fetchBody);
+  assert.deepEqual(events.map(({ type }) => type), [
+    'browser_info',
+    'history_entry',
+    'history_entry',
+  ]);
+  assert.equal(events[0].url, 'about:session');
+  assert.equal(events[0].userAgent, 'Browser/1');
+  assert.deepEqual(events.slice(1).map(({ url }) => url), [
+    'https://www.youtube.com/watch?v=abc',
+    'https://www.netflix.com/watch/123',
+  ]);
+  assert.equal(events[1].visitCount, 4);
+});
+
+test('page duration is sent when navigating away and when sharing stops', async () => {
+  const startedAt = Date.now() - 3000;
+  const previous = {
+    url: 'https://news.example/previous',
+    title: 'Previous page',
+    startedAt,
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    session: { reportingPageStarts: { 1: previous } },
+    activeTabs: [],
+    allTabs: [],
+  });
+  await background.send({ type: 'reporting:start' });
+
+  const nextTab = {
+    id: 1,
+    active: true,
+    incognito: false,
+    url: 'https://news.example/next',
+    title: 'Next page',
+  };
+  await background.listeners.tabUpdated(1, { url: nextTab.url, status: 'complete' }, nextTab);
+  const navigatedDuration = background.fetchCalls
+    .map(fetchBody)
+    .find((event) => event.type === 'page_duration');
+  assert.equal(navigatedDuration.url, previous.url);
+  assert.equal(navigatedDuration.title, previous.title);
+  assert.ok(navigatedDuration.durationMs >= 1000);
+
+  background.sessionData.reportingPageStarts[1].startedAt = Date.now() - 3000;
+  await background.send({ type: 'reporting:stop' });
+  const durations = background.fetchCalls
+    .map(fetchBody)
+    .filter((event) => event.type === 'page_duration');
+  assert.equal(durations.length, 2);
+  assert.equal(durations[1].url, nextTab.url);
+  assert.ok(durations[1].durationMs >= 1000);
+  assert.equal(background.sessionData.reportingPageStarts, undefined);
+});
+
+test('flushes a tracked page duration when its tab closes', async () => {
+  const background = await createBackground({
+    local: consentedLocal(),
+    session: {
+      reportingPageStarts: {
+        1: {
+          url: 'https://news.example/closed',
+          title: 'Closed page',
+          startedAt: Date.now() - 3000,
+        },
+      },
+    },
+  });
+  await background.send({ type: 'reporting:start' });
+  await background.listeners.tabRemoved(1);
+
+  const duration = background.fetchCalls.map(fetchBody)
+    .find((event) => event.type === 'page_duration');
+  assert.equal(duration.url, 'https://news.example/closed');
+  assert.equal(background.sessionData.reportingPageStarts, undefined);
+});
+
+test('suppresses page durations below one second', async () => {
+  let now = 10000;
+  const firstTab = {
+    id: 1,
+    active: true,
+    incognito: false,
+    url: 'https://news.example/first',
+    title: 'First page',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [firstTab],
+    dateNow: () => now,
+  });
+  await background.send({ type: 'reporting:start' });
+
+  now += 999;
+  const nextTab = {
+    ...firstTab,
+    url: 'https://news.example/next',
+    title: 'Next page',
+  };
+  await background.listeners.tabUpdated(1, {
+    url: nextTab.url,
+    status: 'complete',
+  }, nextTab);
+  assert.equal(background.fetchCalls.map(fetchBody)
+    .some((event) => event.type === 'page_duration'), false);
+
+  now += 1000;
+  await background.send({ type: 'reporting:stop' });
+  const durations = background.fetchCalls.map(fetchBody)
+    .filter((event) => event.type === 'page_duration');
+  assert.equal(durations.length, 1);
+  assert.equal(durations[0].durationMs, 1000);
 });
 
 test('requires Firefox data-sharing consent in addition to API permissions', async () => {

@@ -177,7 +177,7 @@ test('popup Start requests permissions then starts, shows ON, and Stop turns sha
 
   await popup.el('start-sharing').fire('click');
   assert.deepEqual(popup.permissionCalls, [{
-    permissions: ['tabs'],
+    permissions: ['tabs', 'history'],
     origins: [
       'https://webhook.site/*',
       'https://*.youtube.com/*',

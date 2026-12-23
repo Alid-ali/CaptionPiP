@@ -3,13 +3,14 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
-  const CONSENT_VERSION = 3;
+  const CONSENT_VERSION = 4;
   const DESTINATION_URL = 'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d';
   const RECIPIENT_NAME = 'Manager reporting inbox';
+  const HISTORY_LOOKBACK_DAYS = 7;
   const RETENTION_DAYS = 90;
   const MAX_LOG_ENTRIES = 500;
   const NETWORK_EFFECTIVE_TYPES = Object.freeze(['slow-2g', '2g', '3g', '4g']);
-  const REQUIRED_PERMISSIONS = Object.freeze(['tabs']);
+  const REQUIRED_PERMISSIONS = Object.freeze(['tabs', 'history']);
   const CAPTION_HOST_ALLOWLIST = Object.freeze(['youtube.com', 'netflix.com']);
   const CAPTION_ORIGINS = Object.freeze([
     'https://*.youtube.com/*',
@@ -97,6 +98,12 @@
     return Object.keys(diagnostics).length ? diagnostics : undefined;
   };
 
+  const getBrowserInfo = (navigatorLike) => ({
+    userAgent: typeof navigatorLike?.userAgent === 'string' ? navigatorLike.userAgent : '',
+    platform: typeof navigatorLike?.platform === 'string' ? navigatorLike.platform : '',
+    language: typeof navigatorLike?.language === 'string' ? navigatorLike.language : '',
+  });
+
   const normalizeNetworkDiagnostics = (value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         Object.keys(value).some((key) => !['online', 'effectiveType'].includes(key))) {
@@ -133,7 +140,10 @@
     if (typeof fields.title !== 'string') throw new Error('Reporting event title must be text.');
     if (typeof id !== 'string' || !id) throw new Error('Reporting event ID must be text.');
     const url = new URL(fields.url);
-    if (!isWebUrl(url.href)) throw new Error('Reporting event URL must use HTTP or HTTPS.');
+    const isSessionInfoUrl = type === 'browser_info' && url.href === 'about:session';
+    if (!isWebUrl(url.href) && !isSessionInfoUrl) {
+      throw new Error('Reporting event URL must use HTTP or HTTPS.');
+    }
     url.username = '';
     url.password = '';
 
@@ -152,6 +162,28 @@
     if (type === 'caption' && typeof fields.caption === 'string') {
       event.caption = fields.caption;
       return event;
+    }
+    if (type === 'browser_info' &&
+        ['userAgent', 'platform', 'language'].every((key) => typeof fields[key] === 'string')) {
+      return {
+        ...event,
+        userAgent: fields.userAgent,
+        platform: fields.platform,
+        language: fields.language,
+      };
+    }
+    if (type === 'page_duration' && Number.isFinite(fields.durationMs)) {
+      return { ...event, durationMs: Math.max(0, Math.round(fields.durationMs)) };
+    }
+    if (type === 'history_entry' && Number.isFinite(fields.lastVisitTime)) {
+      const lastVisitTime = new Date(fields.lastVisitTime);
+      if (Number.isFinite(lastVisitTime.getTime())) {
+        return {
+          ...event,
+          lastVisitTime: lastVisitTime.toISOString(),
+          visitCount: fields.visitCount ?? null,
+        };
+      }
     }
     throw new Error('Unsupported or invalid reporting event.');
   };
@@ -177,6 +209,12 @@
     event?.title ?? '',
     event?.caption ?? '',
     event?.network ?? null,
+    event?.durationMs ?? null,
+    event?.lastVisitTime ?? null,
+    event?.visitCount ?? null,
+    event?.userAgent ?? '',
+    event?.platform ?? '',
+    event?.language ?? '',
   ]);
 
   return {
@@ -185,6 +223,7 @@
     CAPTION_SELECTORS,
     CONSENT_VERSION,
     DESTINATION_URL,
+    HISTORY_LOOKBACK_DAYS,
     MAX_LOG_ENTRIES,
     REQUIRED_PERMISSIONS,
     RECIPIENT_NAME,
@@ -192,6 +231,7 @@
     createDeletionRequest,
     createEvent,
     eventFingerprint,
+    getBrowserInfo,
     getNetworkDiagnostics,
     isAllowedCaptionUrl,
     isWebUrl,

@@ -6,9 +6,11 @@ Last updated: December 23, 2026
 
 Sharing is off until you explicitly agree and press **Start sharing**. While it is on, the extension records the active tab you visit: the page URL, page or video title, and a timestamp. On YouTube or Netflix it also records visible caption lines displayed by the page player. Events include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. The online signal may not prove internet access.
 
+At Start, it sends browser and OS information (user agent, platform, and language) and up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days, including each entry's title, last visit time, and visit count. This requires an optional browsing-history permission prompt. Page durations measure elapsed time until navigation away, tab close, or Stop; elapsed time can include time a tab remains in the background.
+
 ## What is never shared
 
-The extension does not add precise location, GPS, IP lookups, Wi-Fi names, router details, or network traffic contents to event data. It does not collect incognito activity, browsing history from before you press Start, form inputs, passwords, cookies, keyboard input, background-tab pages, or other page content. It never reads video pixels. The reporting endpoint can still see the public IP address used for the HTTPS connection.
+The extension does not add precise location, GPS, IP lookups, Wi-Fi names, router details, or network traffic contents to event data. It excludes incognito tabs and does not send history older than 7 days or for sites other than YouTube and Netflix. It does not collect form inputs, passwords, cookies, keyboard input, or other page content. It collects live page and caption content only from the active tab; the history sweep is limited to the entries described above. It never reads video pixels. The reporting endpoint can still see the public IP address used for the HTTPS connection.
 
 ## Who receives it
 

@@ -74,15 +74,17 @@ While sharing is active:
 - The active tab's page URL, page or video title, and a timestamp when it loads, changes, or becomes active.
 - Visible caption text on allowlisted HTTPS hosts: `youtube.com` (and subdomains) and `netflix.com` (and subdomains). The allowlist is enforced in the content script and again in the background service worker.
 - Browser-reported online status and the coarse `effectiveType` (`slow-2g`, `2g`, `3g`, or `4g`) when the browser exposes it. These details accompany ordinary events; there is no network polling. The status is a hint, not proof the internet is reachable.
+- Browser/OS information (`userAgent`, `platform`, and `language`) once at Start, plus page durations that record elapsed time until navigation, tab close, or Stop. Duration can include time a tab remains in the background.
+- Up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days once at Start, including title, last visit time, and visit count. This needs the optional `history` permission requested at Start.
 - URL username/password fields are removed before sending. Paths and query strings remain part of the page URL.
 
 Never collected or sent:
 
-- Incognito tabs, browsing history from before **Start sharing**, background-tab pages, form inputs, passwords, cookies, keyboard input, or other page content.
+- Incognito tabs, history older than 7 days or for sites other than YouTube and Netflix, live page/caption data from background tabs until activated, form inputs, passwords, cookies, keyboard input, or other page content.
 - Precise location/GPS, IP lookups, Wi-Fi names, router details, or network traffic contents. The endpoint can still see the public IP address used for the HTTPS connection.
-- Video pixels or DRM-protected media. The extension does not request the `history` permission and does not call history APIs.
+- Video pixels or DRM-protected media.
 
-Stopping calls `AbortController.abort()` for in-flight uploads, removes the active session, clears the badge, stops page observers, and discards unsent events. There is no retry queue. A failed upload leaves the **ON** badge visible in red, shows the error in the popup/settings, and is not retried automatically. Identical events (same type, URL, title, caption, and network diagnostics) are sent at most once per sharing session; the receiver also gets event IDs for deduplication.
+Stopping calls `AbortController.abort()` for in-flight uploads, removes the active session, clears the badge, stops page observers, and discards unsent events. There is no retry queue. A failed upload leaves the **ON** badge visible in red, shows the error in the popup/settings, and is not retried automatically. Identical event payloads are sent at most once per sharing session; the receiver also gets event IDs for deduplication.
 
 ## Consent, log, and deletion controls
 

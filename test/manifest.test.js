@@ -9,7 +9,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 test('is a Manifest V3 extension named Work Activity Share with no banned APIs', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Work Activity Share');
-  assert.equal(manifest.version, '0.5.0');
+  assert.equal(manifest.version, '0.5.1');
   assert.ok(manifest.description.length > 20);
   assert.ok(manifest.minimum_chrome_version);
   const serialized = JSON.stringify(manifest);
@@ -19,16 +19,15 @@ test('is a Manifest V3 extension named Work Activity Share with no banned APIs',
   assert.equal(manifest.permissions.includes('tabs'), false);
 });
 
-test('declares only minimal required permissions and optional tabs/HTTPS access', () => {
+test('declares only minimal required permissions and optional tabs/history/HTTPS access', () => {
   assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
-  assert.deepEqual(manifest.optional_permissions, ['tabs']);
+  assert.deepEqual(manifest.optional_permissions, ['tabs', 'history']);
   assert.deepEqual(manifest.optional_host_permissions, [
     'https://webhook.site/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
   ]);
   assert.equal(manifest.host_permissions, undefined);
-  assert.equal(JSON.stringify(manifest).includes('history'), false);
   assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
 });
 
@@ -89,7 +88,14 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   assert.match(html, /webhook\.site/);
   assert.match(html, /Never collected in event data/);
   assert.match(html, /browser-reported online status/);
+  assert.match(html, /browser and OS information/);
+  assert.match(html, /last 7 days/);
+  assert.match(html, /extra permission prompt for browsing history/);
   assert.doesNotMatch(html, /manager endpoint you configure/);
+  const disclosure = read('options.html');
+  assert.match(disclosure, /browser and OS information/);
+  assert.match(disclosure, /last 7 days/);
+  assert.match(disclosure, /extra permission prompt for browsing history/);
 });
 
 test('options no longer requests an endpoint from the user', () => {
@@ -111,6 +117,11 @@ test('privacy notice and README cover exclusions, retention, YouTube, Netflix, a
   for (const text of [privacy, privacyHtml, read('popup.html'), read('options.html')]) {
     assert.match(text, /browser-reported online status/i);
     assert.match(text, /public IP address/i);
+  }
+  for (const text of [privacy, privacyHtml, readme]) {
+    assert.match(text, /up to 200/i);
+    assert.match(text, /last 7 days/i);
+    assert.match(text, /page durations/i);
   }
   for (const pattern of [/Setup/i, /Load unpacked/i, /Start sharing/i, /deletion_request/i,
     /Idempotency-Key/i, /in-page navigation/i, /Netflix/, /shared secret/i]) {
