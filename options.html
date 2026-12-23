@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Work Activity Share settings</title>
+    <link rel="stylesheet" href="activity.css">
+    <script src="reporting.js" defer></script>
+    <script src="options.js" defer></script>
+  </head>
+  <body class="options">
+    <main>
+      <header>
+        <h1>Work Activity Share</h1>
+        <p class="subtitle">Settings, consent, and the exact activity sent to your manager.</p>
+      </header>
+
+      <section id="consent-panel" class="panel" aria-labelledby="consent-title" hidden>
+        <h2 id="consent-title">Your choice before sharing</h2>
+        <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, plus visible caption text on YouTube and Netflix. Each event includes a timestamp.</p>
+        <p><strong>Who receives it:</strong> <span id="consent-recipient">the manager endpoint you configure below</span>.</p>
+        <p><strong>How long it is kept:</strong> the receiving endpoint must keep events for no more than 90 days. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
+        <p><strong>Never shared:</strong> incognito activity, history from before you press Start, form inputs, passwords, cookies, or other page content.</p>
+        <label class="check-row" for="consent-checkbox">
+          <input id="consent-checkbox" type="checkbox">
+          <span>I understand and agree to share this activity.</span>
+        </label>
+        <button id="consent-agree" type="button">Agree and continue</button>
+        <p id="consent-status" class="status" role="status" aria-live="polite"></p>
+        <a href="privacy.html" target="_blank" rel="noopener">Read the privacy notice</a>
+      </section>
+
+      <div id="options-main" hidden>
+        <section class="panel" aria-labelledby="settings-title">
+          <h2 id="settings-title">Sharing settings</h2>
+          <p id="active-warning" class="warning" hidden>Sharing is on. Stop sharing from the toolbar popup before changing the endpoint or token.</p>
+          <label for="endpoint">HTTPS reporting endpoint</label>
+          <input id="endpoint" type="url" autocomplete="url" placeholder="https://manager.example/api/events">
+          <label for="token">Bearer token (optional; kept only until this browser session ends)</label>
+          <input id="token" type="password" autocomplete="off" placeholder="Leave blank if the endpoint does not need a token">
+          <p id="token-status" class="hint"></p>
+          <div class="button-row">
+            <button id="save-settings" type="button">Save settings</button>
+          </div>
+          <p id="settings-status" class="status" role="status" aria-live="polite"></p>
+          <p class="hint">Use the toolbar popup to Start and Stop sharing. Never put a shared secret or API key in extension code; use a short-lived per-user token or your own sign-in flow.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="log-title">
+          <h2 id="log-title">Sent log</h2>
+          <p id="log-summary" class="hint"></p>
+          <p id="log-empty" class="empty">No events have been sent yet.</p>
+          <ol id="sent-log" class="sent-log"></ol>
+          <p id="deletion-status" class="hint"></p>
+          <div class="button-row">
+            <button id="request-deletion" type="button">Request deletion of sent data</button>
+            <button id="clear-log" type="button" class="secondary">Clear local log</button>
+          </div>
+          <p id="log-status" class="status" role="status" aria-live="polite"></p>
+          <p class="hint">A deletion request asks the endpoint to delete the events listed above. Clearing the local log removes only this device’s copy.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">Privacy and limits</h2>
+          <p>Only the active tab is recorded, and only while sharing is on. Incognito tabs, earlier history, form values, passwords, cookies, and other page text are never collected.</p>
+          <p>YouTube in-page navigation is followed without reloading the page. Netflix captions are captured only when Netflix renders visible text in its page player; subtitles that are off, embedded in the video, drawn outside the page DOM, or blocked by player changes cannot be read.</p>
+          <p><a href="privacy.html" target="_blank" rel="noopener">Read the full privacy notice</a></p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

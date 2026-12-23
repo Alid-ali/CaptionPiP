@@ -1,21 +1,35 @@
 {
   "manifest_version": 3,
-  "name": "CaptionPiP",
-  "version": "0.3.2",
-  "description": "Picture-in-Picture with captions for YouTube and Netflix.",
+  "name": "Work Activity Share",
+  "version": "0.4.0",
+  "description": "Share limited browsing activity and visible video captions with your manager, with explicit consent and control.",
   "minimum_chrome_version": "121",
   "permissions": ["activeTab", "scripting", "storage"],
-  "action": { "default_title": "CaptionPiP (Alt+P)" },
-  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+P" } } },
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["https://*/*"],
+  "action": {
+    "default_title": "Work Activity Share",
+    "default_popup": "popup.html"
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "commands": {
+    "open-captionpip": {
+      "suggested_key": { "default": "Alt+P" },
+      "description": "Open CaptionPiP for the current tab"
+    }
+  },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": ["reporting.js", "background.js"]
   },
   "browser_specific_settings": {
     "gecko": {
       "id": "@captionpip",
       "strict_min_version": "153.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": ["none"],
+        "optional": ["browsingActivity", "websiteContent"]
+      }
     }
   }
 }

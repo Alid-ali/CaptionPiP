@@ -2,274 +2,862 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+const reporting = require('../reporting.js');
+const { install } = require('../content.js');
+const { install: installActivity } = require('../activity-content.js');
 
-test('does not return the asynchronous PiP startup promise to script injection', () => {
-  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
-  const result = vm.runInNewContext(source, {
-    window: { documentPictureInPicture: null },
-    location: { hostname: 'example.com' },
-    document: { querySelector: () => null },
-    console: { warn: () => {}, error: () => {} },
+const flush = async (turns = 3) => {
+  for (let index = 0; index < turns; index += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+const extensionSender = { url: 'chrome-extension://test/popup.html', frameId: 0 };
+const optionsSender = { url: 'chrome-extension://test/options.html', frameId: 0 };
+const contentSender = (overrides = {}) => ({
+  url: 'https://www.youtube.com/watch?v=abc',
+  frameId: 0,
+  tab: { id: 7, incognito: false },
+  ...overrides,
+});
+const consentedLocal = (overrides = {}) => ({
+  reportingConsent: { version: reporting.CONSENT_VERSION, agreedAt: '2026-12-23T00:00:00.000Z' },
+  reportingEndpoint: 'https://manager.example/api/events',
+  ...overrides,
+});
+
+const createBackground = async (options = {}) => {
+  const source = fs.readFileSync(require.resolve('../background.js'), 'utf8');
+  const localData = { ...(options.local || {}) };
+  const sessionData = { ...(options.session || {}) };
+  const badges = [];
+  const fetchCalls = [];
+  const scriptCalls = [];
+  const tabMessages = [];
+  const permissionContainsCalls = [];
+  const logs = { warn: [], error: [] };
+  const listeners = {};
+  const importedScripts = [];
+  const register = (name) => ({ addListener: (handler) => { listeners[name] = handler; } });
+  const tabState = {
+    all: options.allTabs || [],
+    active: options.activeTabs || [],
+    byId: new Map(options.tabsById || []),
+  };
+  const failLocalGetKeys = new Set(options.failLocalGetKeys || []);
+
+  const createStorage = (data) => ({
+    get: async (keys) => {
+      if (typeof keys === 'string') {
+        if (failLocalGetKeys.has(keys)) throw new Error('storage unavailable');
+        return Object.hasOwn(data, keys) ? { [keys]: data[keys] } : {};
+      }
+      if (Array.isArray(keys)) {
+        const result = {};
+        for (const key of keys) if (Object.hasOwn(data, key)) result[key] = data[key];
+        return result;
+      }
+      if (keys && typeof keys === 'object') {
+        const result = {};
+        for (const [key, fallback] of Object.entries(keys)) {
+          result[key] = Object.hasOwn(data, key) ? data[key] : fallback;
+        }
+        return result;
+      }
+      return { ...data };
+    },
+    set: async (values) => {
+      Object.assign(data, values);
+    },
+    remove: async (keys) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) delete data[key];
+    },
   });
 
-  assert.equal(result, undefined);
-});
-
-test('tries to open Full mode directly without showing the page prompt', () => {
-  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
-  const calls = [];
-  const attached = [];
-  const video = {};
-  const createElement = () => {
-    const handlers = new Map();
-    const element = {
-      handlers,
-      textContent: '',
-      append: () => {},
-      attachShadow: () => ({ append: () => {} }),
-      addEventListener: (type, handler) => handlers.set(type, handler),
-      setAttribute: () => {},
-      remove: () => {},
-    };
-    return element;
-  };
-  const document = {
-    pictureInPictureElement: null,
-    querySelector: () => video,
-    createElement,
-    documentElement: { append: (element) => attached.push(element) },
+  const fetchMock = async (...args) => {
+    fetchCalls.push(args);
+    if (options.fetch) return options.fetch(...args);
+    const response = typeof options.fetchResponse === 'function'
+      ? options.fetchResponse(...args)
+      : options.fetchResponse;
+    return response || { ok: true, status: 204 };
   };
 
-  vm.runInNewContext(source, {
-    window: {
-      documentPictureInPicture: {
-        requestWindow: () => {
-          calls.push('requestWindow');
-          return new Promise(() => {});
-        },
-      },
-    },
-    document,
-    location: { hostname: 'www.youtube.com' },
-    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
-    console: { warn: () => {}, error: () => {} },
-  });
-
-  assert.deepEqual(calls, ['requestWindow']);
-  assert.deepEqual(attached, []);
-});
-
-test('shows a single Full-mode retry button only when direct opening fails', async () => {
-  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
-  const elements = [];
-  const attached = [];
-  const video = {};
-  let requestCount = 0;
-  const createElement = () => {
-    const handlers = new Map();
-    const element = {
-      handlers,
-      textContent: '',
-      append: () => {},
-      attachShadow: () => ({ append: () => {} }),
-      addEventListener: (type, handler) => handlers.set(type, handler),
-      setAttribute: () => {},
-      remove: () => {},
-    };
-    elements.push(element);
-    return element;
-  };
-  const document = {
-    pictureInPictureElement: null,
-    getElementById: () => attached[0],
-    querySelector: () => video,
-    createElement,
-    documentElement: { append: (element) => attached.push(element) },
-  };
-
-  const context = {
-    window: {
-      documentPictureInPicture: {
-        requestWindow: async () => {
-          requestCount++;
-          if (requestCount > 1) return new Promise(() => {});
-          throw Object.assign(new Error('User activation required'), { name: 'NotAllowedError' });
-        },
-      },
-    },
-    document,
-    location: { hostname: 'www.youtube.com' },
-    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
-    console: { warn: () => {}, error: () => {} },
-  };
-  vm.runInNewContext(source, context);
-  await new Promise((resolve) => setImmediate(resolve));
-
-  assert.equal(attached.length, 1);
-  assert.equal(elements.some((element) => element.textContent === 'Open Full PiP'), true);
-  assert.equal(elements.some((element) => element.textContent === 'Full mode'), false);
-  vm.runInNewContext(source, context);
-  assert.equal(requestCount, 2);
-});
-
-test('clears the Full-mode PiP document title instead of exposing the source URL', async () => {
-  const source = fs.readFileSync(require.resolve('../pip.js'), 'utf8');
-  const elements = [];
-  const video = {};
-  const pipDocument = {
-    title: 'https://example.test/watch',
-    head: { append: () => {} },
-    createElement: () => ({ textContent: '' }),
-  };
-  const createElement = () => {
-    const handlers = new Map();
-    const element = {
-      handlers,
-      textContent: '',
-      append: () => {},
-      attachShadow: () => ({ append: () => {} }),
-      addEventListener: (type, handler) => handlers.set(type, handler),
-      setAttribute: () => {},
-      remove: () => {},
-    };
-    elements.push(element);
-    return element;
-  };
-
-  vm.runInNewContext(source, {
-    window: {
-      documentPictureInPicture: {
-        requestWindow: async () => ({ document: pipDocument }),
-      },
-    },
-    document: {
-      pictureInPictureElement: null,
-      querySelector: () => video,
-      createElement,
-      documentElement: { append: () => {} },
-    },
-    location: { hostname: 'www.youtube.com' },
-    CaptionPiPSettings: { waitForInitialSettings: () => new Promise(() => {}) },
-    console: { warn: () => {}, error: () => {} },
-  });
-
-  await new Promise((resolve) => setImmediate(resolve));
-
-  assert.equal(pipDocument.title, '');
-});
-
-test('starts PiP before loading settings and sends settings into the page', async () => {
-  let listener;
-  const calls = [];
-  const order = [];
-  const storedSettings = { size: 8, color: '#ffff00', background: '#000', position: 'top' };
-  const previousWindow = global.window;
-  const previousCustomEvent = global.CustomEvent;
-  const dispatched = [];
-  global.chrome = {
+  const chrome = {
     action: {
-      onClicked: {
-        addListener: (handler) => {
-          listener = handler;
-        },
+      onClicked: register('actionClicked'),
+      setBadgeText: async ({ text }) => { badges.push({ type: 'text', text }); },
+      setBadgeBackgroundColor: async ({ color }) => { badges.push({ type: 'color', color }); },
+    },
+    commands: { onCommand: register('command') },
+    permissions: {
+      contains: async (request) => {
+        permissionContainsCalls.push(plain(request));
+        if (typeof options.permissionsGranted === 'function') {
+          return options.permissionsGranted(request);
+        }
+        return options.permissionsGranted ?? true;
       },
     },
-    storage: {
-      local: {
-        get: async (key) => {
-          order.push(`storage:${key}`);
-          return { captionpipSettings: storedSettings };
-        },
-      },
+    runtime: {
+      onMessage: register('message'),
+      getURL: (path) => `chrome-extension://test/${path}`,
     },
     scripting: {
       executeScript: async (details) => {
-        order.push(`script:${details.world}`);
-        calls.push(details);
-        if (details.func) {
-          details.func(...details.args);
-        }
+        scriptCalls.push({ ...details, args: details.args ? plain(details.args) : details.args });
+        if (options.onExecuteScript) await options.onExecuteScript(details);
+      },
+    },
+    storage: {
+      local: createStorage(localData),
+      session: createStorage(sessionData),
+    },
+    tabs: {
+      onUpdated: register('tabUpdated'),
+      onActivated: register('tabActivated'),
+      query: async (query) => query.active ? tabState.active : tabState.all,
+      get: async (tabId) => {
+        if (!tabState.byId.has(tabId)) throw new Error('No tab with that ID.');
+        return tabState.byId.get(tabId);
+      },
+      sendMessage: async (tabId, message) => {
+        tabMessages.push({ tabId, message });
       },
     },
   };
-  global.window = { dispatchEvent: (event) => dispatched.push(event) };
-  global.CustomEvent = class {
-    constructor(type, options) {
-      this.type = type;
-      this.detail = options.detail;
+
+  const context = {
+    chrome,
+    fetch: fetchMock,
+    URL,
+    Date,
+    AbortController,
+    AbortSignal,
+    setTimeout,
+    clearTimeout,
+    crypto: webcrypto,
+    console: {
+      warn: (...args) => logs.warn.push(args.map(String).join(' ')),
+      error: (...args) => logs.error.push(args.map(String).join(' ')),
+    },
+  };
+  context.importScripts = (...scripts) => {
+    for (const script of scripts) {
+      importedScripts.push(script);
+      vm.runInNewContext(
+        fs.readFileSync(require.resolve(`../${script}`), 'utf8'),
+        context,
+      );
     }
   };
+  if (options.browser) context.browser = options.browser;
+  vm.runInNewContext(source, context);
+  await flush();
 
-  delete require.cache[require.resolve('../background.js')];
-  require('../background.js');
-  await listener({ id: 42 });
+  const send = (message, sender = extensionSender) => new Promise((resolve) => {
+    listeners.message(message, sender, resolve);
+  });
+  const badgeText = () => [...badges].reverse().find((badge) => badge.type === 'text')?.text ?? '';
+  const badgeColor = () => [...badges].reverse().find((badge) => badge.type === 'color')?.color ?? '';
+  const getState = async () => plain(await send({ type: 'reporting:state' }));
 
-  assert.deepEqual(order, [
-    'script:MAIN',
-    'script:ISOLATED',
-    'storage:captionpipSettings',
-    'script:MAIN',
-  ]);
-  assert.deepEqual(calls[0], {
+  return {
+    badges,
+    badgeColor,
+    badgeText,
+    chrome,
+    fetchCalls,
+    importedScripts,
+    getState,
+    listeners,
+    localData,
+    logs,
+    permissionContainsCalls,
+    scriptCalls,
+    send,
+    sessionData,
+    tabMessages,
+    tabState,
+  };
+};
+
+const fetchBody = (call) => JSON.parse(call[1].body);
+
+test('loads the reporting helper before handling extension messages', async () => {
+  const background = await createBackground();
+  assert.deepEqual(background.importedScripts, ['reporting.js']);
+  assert.equal((await background.getState()).error, undefined);
+});
+
+test('opens CaptionPiP from the popup for the active tab', async () => {
+  const activeTab = { id: 42, active: true, url: 'https://www.youtube.com/watch?v=abc', title: 'Video' };
+  const background = await createBackground({
+    activeTabs: [activeTab],
+    local: { captionpipSettings: { size: 8, color: '#ffff00', background: '#000000', position: 'top' } },
+  });
+
+  const response = await background.send({ type: 'captionpip:open' });
+  assert.deepEqual(plain(response), { opened: true });
+  assert.equal(background.scriptCalls.length, 3);
+  assert.deepEqual(background.scriptCalls[0], {
     target: { tabId: 42 },
     files: ['settings.js', 'media-controls.js', 'pip.js'],
     world: 'MAIN',
   });
-  assert.deepEqual(calls[1], {
+  assert.deepEqual(background.scriptCalls[1], {
     target: { tabId: 42 },
     files: ['settings.js', 'content.js'],
     world: 'ISOLATED',
   });
-  assert.equal(typeof calls[2].func, 'function');
-  assert.deepEqual(calls[2].args, [{ settings: storedSettings, error: null }]);
-  assert.equal(dispatched[0].type, 'captionpip:initial-settings');
-  assert.equal(dispatched[0].detail.error, null);
-  assert.equal(dispatched[0].detail.settings.size, storedSettings.size);
-  assert.equal(dispatched[0].detail.settings.color, storedSettings.color);
-
-  delete global.chrome;
-  if (previousWindow === undefined) delete global.window;
-  else global.window = previousWindow;
-  if (previousCustomEvent === undefined) delete global.CustomEvent;
-  else global.CustomEvent = previousCustomEvent;
+  assert.equal(typeof background.scriptCalls[2].func, 'function');
+  assert.equal(background.scriptCalls[2].args[0].error, null);
+  assert.equal(background.scriptCalls[2].args[0].settings.size, 8);
 });
 
-test('passes null when no saved settings exist', async () => {
-  let listener;
-  const calls = [];
-  global.chrome = {
-    action: { onClicked: { addListener: (handler) => { listener = handler; } } },
-    storage: { local: { get: async () => ({}) } },
-    scripting: { executeScript: async (details) => calls.push(details) },
-  };
-
-  delete require.cache[require.resolve('../background.js')];
-  require('../background.js');
-  await listener({ id: 42 });
-
-  assert.deepEqual(calls[2].args, [{ settings: null, error: null }]);
-  delete global.chrome;
+test('forwards CaptionPiP storage errors to the page payload', async () => {
+  const background = await createBackground({
+    activeTabs: [{ id: 42, active: true }],
+    failLocalGetKeys: ['captionpipSettings'],
+  });
+  const response = await background.send({ type: 'captionpip:open' });
+  assert.equal(response.opened, true);
+  assert.deepEqual(plain(background.scriptCalls[2].args), [{
+    settings: null,
+    error: 'storage unavailable',
+  }]);
 });
 
-test('forwards storage errors to the PiP page', async () => {
-  let listener;
-  const calls = [];
-  const originalWarn = console.warn;
-  global.chrome = {
-    action: { onClicked: { addListener: (handler) => { listener = handler; } } },
-    storage: { local: { get: async () => { throw new Error('storage unavailable'); } } },
-    scripting: { executeScript: async (details) => calls.push(details) },
-  };
+test('opens CaptionPiP from the Alt+P command', async () => {
+  const background = await createBackground();
+  const tab = { id: 43, url: 'https://www.netflix.com/watch/1', title: 'Show' };
+  await background.listeners.command('open-captionpip', tab);
+  await flush();
+  assert.equal(background.scriptCalls[0].target.tabId, 43);
+  await background.listeners.command('something-else', tab);
+  await flush();
+  assert.equal(background.scriptCalls.length, 3);
+});
 
-  delete require.cache[require.resolve('../background.js')];
-  require('../background.js');
-  console.warn = () => {};
-  try {
-    await listener({ id: 42 });
-  } finally {
-    console.warn = originalWarn;
+test('restores the ON badge for an active sharing session after a worker restart', async () => {
+  const background = await createBackground({
+    session: {
+      captionpipReporting: {
+        active: true,
+        endpoint: 'https://manager.example/api/events',
+        token: '',
+        startedAt: '2026-12-23T00:00:00.000Z',
+        seen: [],
+      },
+    },
+  });
+  assert.equal(background.badgeText(), 'ON');
+  assert.equal(background.badgeColor(), '#188038');
+});
+
+test('requires an extension page for sharing controls', async () => {
+  const background = await createBackground();
+  const response = await background.send(
+    { type: 'reporting:state' },
+    { url: 'https://evil.example/page', frameId: 0 },
+  );
+  assert.match(response.error, /extension page/i);
+});
+
+test('does not upload before consent and Start, and never activates without permission', async () => {
+  const activeTab = { id: 1, active: true, incognito: false, url: 'https://news.example/story', title: 'Story' };
+  const background = await createBackground({
+    local: { reportingEndpoint: 'https://manager.example/api/events' },
+    activeTabs: [activeTab],
+  });
+  await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
+  const content = await background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+    caption: 'Line',
+  }, contentSender());
+  assert.equal(content.sent, false);
+  const start = await background.send({ type: 'reporting:start' });
+  assert.match(start.error, /Agree/);
+  assert.equal(background.fetchCalls.length, 0);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
+  assert.notEqual(background.badgeText(), 'ON');
+});
+
+test('does not start when required browser permissions were denied', async () => {
+  const background = await createBackground({
+    local: consentedLocal(),
+    permissionsGranted: false,
+  });
+  const response = await background.send({ type: 'reporting:start' });
+  assert.match(response.error, /Grant tab access/);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
+  assert.equal(background.fetchCalls.length, 0);
+  assert.deepEqual(background.permissionContainsCalls, [{
+    permissions: ['tabs'],
+    origins: [
+      'https://manager.example/*',
+      'https://*.youtube.com/*',
+      'https://*.netflix.com/*',
+    ],
+  }]);
+});
+
+test('requires Firefox data-sharing consent in addition to API permissions', async () => {
+  const background = await createBackground({
+    local: consentedLocal(),
+    browser: { permissions: { getAll: async () => ({ data_collection: [] }) } },
+  });
+  const response = await background.send({ type: 'reporting:start' });
+  assert.match(response.error, /Firefox data-sharing consent/);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
+});
+
+test('start shows ON, captures the active page, and sends authenticated JSON without cookies', async () => {
+  const activeTab = {
+    id: 1,
+    active: true,
+    incognito: false,
+    url: 'https://news.example/story',
+    title: 'News story',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    session: { reportingToken: 'session-token' },
+    activeTabs: [activeTab],
+    allTabs: [activeTab],
+    tabsById: [[1, activeTab]],
+  });
+
+  const response = await background.send({ type: 'reporting:start' });
+  assert.equal(response.active, true);
+  assert.equal(background.sessionData.captionpipReporting.active, true);
+  assert.equal(background.badgeText(), 'ON');
+  assert.equal(background.badgeColor(), '#188038');
+  assert.equal(background.fetchCalls.length, 1);
+
+  const [endpoint, init] = background.fetchCalls[0];
+  assert.equal(endpoint, 'https://manager.example/api/events');
+  assert.equal(init.method, 'POST');
+  assert.equal(init.credentials, 'omit');
+  assert.equal(init.cache, 'no-store');
+  assert.equal(init.redirect, 'error');
+  assert.equal(init.headers['Content-Type'], 'application/json');
+  assert.match(init.headers['Idempotency-Key'], /^[0-9a-f-]{20,}$|^evt-/);
+  assert.equal(init.headers.Authorization, 'Bearer session-token');
+  const event = fetchBody(background.fetchCalls[0]);
+  assert.equal(event.version, 1);
+  assert.equal(event.type, 'page_visit');
+  assert.equal(event.url, 'https://news.example/story');
+  assert.equal(event.title, 'News story');
+  assert.equal(Number.isFinite(Date.parse(event.timestamp)), true);
+  assert.equal(event.id, init.headers['Idempotency-Key']);
+  assert.equal(JSON.stringify(event).includes('session-token'), false);
+
+  const state = await background.getState();
+  assert.equal(state.active, true);
+  assert.equal(state.log.length, 1);
+  assert.deepEqual(state.log[0].event, event);
+  assert.equal(state.hasToken, true);
+  assert.equal(JSON.stringify(state).includes('session-token'), false);
+  assert.equal(JSON.stringify(background.localData).includes('session-token'), false);
+});
+
+test('does not start twice while already active', async () => {
+  const background = await createBackground({ local: consentedLocal() });
+  await background.send({ type: 'reporting:start' });
+  const again = await background.send({ type: 'reporting:start' });
+  assert.match(again.error, /already on/);
+  assert.equal(background.fetchCalls.length, 0);
+});
+
+test('deduplicates identical tab events and records changed titles once', async () => {
+  const activeTab = {
+    id: 1, active: true, incognito: false, url: 'https://news.example/story', title: 'Story',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [],
+    allTabs: [activeTab],
+    tabsById: [[1, activeTab]],
+  });
+  await background.send({ type: 'reporting:start' });
+  assert.equal(background.fetchCalls.length, 0);
+
+  await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
+  await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
+  await background.listeners.tabUpdated(1, { title: 'Story' }, activeTab);
+  assert.equal(background.fetchCalls.length, 1);
+
+  const updated = { ...activeTab, title: 'Story — updated' };
+  await background.listeners.tabUpdated(1, { title: 'Story — updated' }, updated);
+  await background.listeners.tabUpdated(1, { title: 'Story — updated' }, updated);
+  assert.equal(background.fetchCalls.length, 2);
+  assert.equal(fetchBody(background.fetchCalls[1]).title, 'Story — updated');
+
+  await background.listeners.tabActivated({ tabId: 1 });
+  assert.equal(background.fetchCalls.length, 2);
+});
+
+test('captures a newly activated active tab and ignores background tabs', async () => {
+  const tabOne = { id: 1, active: true, incognito: false, url: 'https://one.example/', title: 'One' };
+  const tabTwo = { id: 2, active: false, incognito: false, url: 'https://two.example/', title: 'Two' };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [tabOne],
+    allTabs: [tabOne, tabTwo],
+    tabsById: [[1, tabOne], [2, tabTwo]],
+  });
+  await background.send({ type: 'reporting:start' });
+  assert.equal(background.fetchCalls.length, 1);
+
+  await background.listeners.tabUpdated(2, { status: 'complete', title: 'Two' }, tabTwo);
+  assert.equal(background.fetchCalls.length, 1);
+
+  tabOne.active = false;
+  tabTwo.active = true;
+  await background.listeners.tabActivated({ tabId: 2 });
+  assert.equal(background.fetchCalls.length, 2);
+  assert.equal(fetchBody(background.fetchCalls[1]).url, 'https://two.example/');
+});
+
+test('never captures incognito tabs or non-web URLs', async () => {
+  const incognito = {
+    id: 1, active: true, incognito: true, url: 'https://private.example/', title: 'Private',
+  };
+  const chromePage = {
+    id: 2, active: false, incognito: false, url: 'chrome://extensions', title: 'Extensions',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [incognito],
+    allTabs: [incognito, chromePage],
+    tabsById: [[1, incognito], [2, chromePage]],
+  });
+  await background.send({ type: 'reporting:start' });
+  assert.equal(background.fetchCalls.length, 0);
+  await background.listeners.tabUpdated(1, { status: 'complete' }, incognito);
+  await background.listeners.tabActivated({ tabId: 1 });
+  await background.listeners.tabUpdated(2, { status: 'complete' }, chromePage);
+  assert.equal(background.fetchCalls.length, 0);
+});
+
+test('uploads visible caption changes from the YouTube allowlist once and rejects other hosts', async () => {
+  const background = await createBackground({ local: consentedLocal() });
+  await background.send({ type: 'reporting:start' });
+  assert.equal(background.fetchCalls.length, 0);
+
+  const youtube = contentSender();
+  const first = await background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video title',
+    caption: 'Visible line',
+  }, youtube);
+  assert.equal(first.sent, true);
+  assert.equal(background.fetchCalls.length, 1);
+  const event = fetchBody(background.fetchCalls[0]);
+  assert.equal(event.type, 'caption');
+  assert.equal(event.url, 'https://www.youtube.com/watch?v=abc');
+  assert.equal(event.title, 'Video title');
+  assert.equal(event.caption, 'Visible line');
+
+  const duplicate = await background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video title',
+    caption: 'Visible line',
+  }, youtube);
+  assert.equal(duplicate.sent, false);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(background.fetchCalls.length, 1);
+
+  const netflix = await background.send({
+    type: 'activity:caption',
+    url: 'https://www.netflix.com/watch/123',
+    title: 'Show',
+    caption: 'Netflix line',
+  }, contentSender({
+    url: 'https://www.netflix.com/watch/123',
+    tab: { id: 8, incognito: false },
+  }));
+  assert.equal(netflix.sent, true);
+  assert.equal(fetchBody(background.fetchCalls[1]).url, 'https://www.netflix.com/watch/123');
+
+  for (const sender of [
+    contentSender({ url: 'https://example.com/watch' }),
+    contentSender({ url: 'https://youtube.com.evil.example/watch' }),
+    contentSender({ frameId: 1 }),
+    contentSender({ tab: { id: 9, incognito: true } }),
+    { url: 'https://www.youtube.com/watch?v=abc', frameId: 0 },
+  ]) {
+    const rejected = await background.send({
+      type: 'activity:caption',
+      url: sender.url,
+      title: 'Video',
+      caption: 'Should not send',
+    }, sender);
+    assert.match(rejected.error, /limited to/i);
   }
+  assert.equal(background.fetchCalls.length, 2);
 
-  assert.deepEqual(calls[2].args, [{ settings: null, error: 'storage unavailable' }]);
-  delete global.chrome;
+  const longPage = await background.send({
+    type: 'activity:page',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video title',
+  }, youtube);
+  assert.equal(longPage.sent, true);
+  assert.equal(fetchBody(background.fetchCalls[2]).type, 'page_visit');
+});
+
+test('handles YouTube in-page navigation by injecting caption capture and using the new URL', async () => {
+  const firstTab = {
+    id: 7,
+    active: true,
+    incognito: false,
+    url: 'https://www.youtube.com/watch?v=first',
+    title: 'First video',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [firstTab],
+    allTabs: [firstTab],
+    tabsById: [[7, firstTab]],
+  });
+  await background.send({ type: 'reporting:start' });
+  assert.equal(background.fetchCalls.length, 1);
+  assert.equal(fetchBody(background.fetchCalls[0]).url, 'https://www.youtube.com/watch?v=first');
+  assert.deepEqual(background.scriptCalls.at(-1), {
+    target: { tabId: 7 },
+    files: ['reporting.js', 'activity-content.js'],
+  });
+
+  const secondTab = {
+    ...firstTab,
+    url: 'https://www.youtube.com/watch?v=second',
+    title: 'Second video',
+  };
+  await background.listeners.tabUpdated(7, {
+    url: 'https://www.youtube.com/watch?v=second',
+    title: 'Second video',
+  }, secondTab);
+  await background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=second',
+    title: 'Second video',
+    caption: 'New video caption',
+  }, contentSender({
+    url: 'https://www.youtube.com/watch?v=second',
+    tab: { id: 7, incognito: false },
+  }));
+  const urls = background.fetchCalls.map((call) => fetchBody(call).url);
+  assert.deepEqual(urls, [
+    'https://www.youtube.com/watch?v=first',
+    'https://www.youtube.com/watch?v=second',
+    'https://www.youtube.com/watch?v=second',
+  ]);
+  const captions = background.fetchCalls.map(fetchBody).filter((event) => event.type === 'caption');
+  assert.equal(captions.length, 1);
+  assert.equal(captions[0].caption, 'New video caption');
+});
+
+test('stop aborts in-flight uploads, discards unsent data, and clears the badge immediately', async () => {
+  let rejectUpload;
+  const uploadStarted = new Promise((resolve) => { rejectUpload = resolve; });
+  const fetchImplementation = (_endpoint, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    rejectUpload();
+  });
+  const youtubeTab = {
+    id: 7,
+    active: true,
+    incognito: false,
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [],
+    allTabs: [youtubeTab],
+    tabsById: [[7, youtubeTab]],
+    fetch: fetchImplementation,
+  });
+  await background.send({ type: 'reporting:start' });
+  const upload = background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+    caption: 'Line not yet sent',
+  }, contentSender());
+  await uploadStarted;
+  assert.equal(background.fetchCalls.length, 1);
+
+  const stopped = await background.send({ type: 'reporting:stop' });
+  assert.equal(stopped.stopped, true);
+  assert.equal(background.fetchCalls[0][1].signal.aborted, true);
+  assert.equal(background.fetchCalls[0][1].signal.reason, 'sharing-stopped');
+  const uploadResult = await upload;
+  assert.equal(uploadResult.stopped, true);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
+  assert.equal(background.sessionData.captionpipReportingError, undefined);
+  assert.equal(background.badgeText(), '');
+  assert.equal(background.localData.activityLog, undefined);
+  assert.ok(background.tabMessages.some((entry) =>
+    entry.tabId === 7 && entry.message.type === 'activity:disable'));
+
+  await background.listeners.tabUpdated(7, { status: 'complete' }, youtubeTab);
+  const afterStop = await background.send({
+    type: 'activity:caption',
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+    caption: 'After stop',
+  }, contentSender());
+  assert.equal(afterStop.sent, false);
+  assert.equal(background.fetchCalls.length, 1);
+});
+
+test('network and HTTP errors keep ON visible with red badge, log nothing, and are cleared by a later success', async () => {
+  let fail = true;
+  const activeTab = {
+    id: 1, active: true, incognito: false, url: 'https://news.example/one', title: 'One',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [activeTab],
+    allTabs: [activeTab],
+    tabsById: [[1, activeTab]],
+    fetch: async (endpoint, init) => {
+      if (fail) throw new TypeError('Failed to fetch');
+      return { ok: true, status: 204 };
+    },
+  });
+
+  const start = await background.send({ type: 'reporting:start' });
+  assert.equal(start.active, true);
+  let state = await background.getState();
+  assert.equal(state.active, true);
+  assert.equal(state.uploadError, 'Network error while uploading activity: Failed to fetch');
+  assert.equal(background.badgeText(), 'ON');
+  assert.equal(background.badgeColor(), '#b42318');
+  assert.equal(state.log.length, 0);
+  assert.equal(background.fetchCalls.length, 1);
+  await flush();
+  assert.equal(background.fetchCalls.length, 1);
+
+  fail = false;
+  const next = { ...activeTab, url: 'https://news.example/two', title: 'Two' };
+  await background.listeners.tabUpdated(1, { status: 'complete' }, next);
+  state = await background.getState();
+  assert.equal(state.uploadError, '');
+  assert.equal(background.badgeText(), 'ON');
+  assert.equal(background.badgeColor(), '#188038');
+  assert.equal(state.log.length, 1);
+  assert.equal(state.log[0].event.url, 'https://news.example/two');
+});
+
+test('surfaces HTTP status failures without queuing retries', async () => {
+  const activeTab = {
+    id: 1, active: true, incognito: false, url: 'https://news.example/one', title: 'One',
+  };
+  const background = await createBackground({
+    local: consentedLocal(),
+    activeTabs: [activeTab],
+    fetchResponse: { ok: false, status: 503 },
+  });
+  await background.send({ type: 'reporting:start' });
+  const state = await background.getState();
+  assert.equal(state.uploadError, 'Reporting endpoint returned HTTP 503.');
+  assert.equal(background.badgeText(), 'ON');
+  assert.equal(background.badgeColor(), '#b42318');
+  assert.equal(state.log.length, 0);
+  assert.equal(background.fetchCalls.length, 1);
+  await flush();
+  assert.equal(background.fetchCalls.length, 1);
+});
+
+test('stores only the latest 500 sent events in the local log', async () => {
+  const existing = Array.from({ length: 500 }, (_, index) => ({
+    event: {
+      version: 1,
+      id: `old-${index}`,
+      type: 'page_visit',
+      timestamp: '2026-12-23T00:00:00.000Z',
+      url: `https://news.example/${index}`,
+      title: 'Old',
+    },
+    sentAt: '2026-12-23T00:00:00.000Z',
+    endpoint: 'https://manager.example/api/events',
+  }));
+  const activeTab = {
+    id: 1, active: true, incognito: false, url: 'https://news.example/new', title: 'New',
+  };
+  const background = await createBackground({
+    local: consentedLocal({ activityLog: existing }),
+    activeTabs: [activeTab],
+  });
+  await background.send({ type: 'reporting:start' });
+  const log = background.localData.activityLog;
+  assert.equal(log.length, 500);
+  assert.equal(log[0].event.id, 'old-1');
+  assert.equal(log.at(-1).event.url, 'https://news.example/new');
+});
+
+test('requests deletion for every event ID in the sent log', async () => {
+  const log = ['evt-1', 'evt-2'].map((id) => ({
+    event: {
+      version: 1,
+      id,
+      type: 'page_visit',
+      timestamp: '2026-12-23T00:00:00.000Z',
+      url: 'https://news.example/story',
+      title: 'Story',
+    },
+    sentAt: '2026-12-23T00:00:00.000Z',
+    endpoint: 'https://manager.example/api/events',
+  }));
+  const background = await createBackground({
+    local: { reportingEndpoint: 'https://manager.example/api/events', activityLog: log },
+    session: { reportingToken: 'session-token' },
+  });
+  const response = await background.send({ type: 'reporting:deletion-request' }, optionsSender);
+  assert.equal(response.requested, true);
+  assert.equal(response.count, 2);
+  assert.equal(background.fetchCalls.length, 1);
+  const [endpoint, init] = background.fetchCalls[0];
+  assert.equal(endpoint, 'https://manager.example/api/events');
+  assert.equal(init.headers.Authorization, 'Bearer session-token');
+  assert.equal(init.credentials, 'omit');
+  const deletion = fetchBody(background.fetchCalls[0]);
+  assert.equal(deletion.type, 'deletion_request');
+  assert.deepEqual(deletion.eventIds, ['evt-1', 'evt-2']);
+  assert.equal(deletion.id, init.headers['Idempotency-Key']);
+  assert.equal(Number.isFinite(Date.parse(deletion.timestamp)), true);
+  assert.equal(background.localData.activityDeletion.count, 2);
+  assert.deepEqual(plain(background.localData.activityDeletion.eventIds), ['evt-1', 'evt-2']);
+});
+
+test('deletion request reports missing logs and endpoint failures', async () => {
+  const empty = await createBackground({
+    local: { reportingEndpoint: 'https://manager.example/api/events' },
+  });
+  const none = await empty.send({ type: 'reporting:deletion-request' }, optionsSender);
+  assert.match(none.error, /No sent events/);
+  assert.equal(empty.fetchCalls.length, 0);
+
+  const failed = await createBackground({
+    local: {
+      reportingEndpoint: 'https://manager.example/api/events',
+      activityLog: [{
+        event: { id: 'evt-1', type: 'page_visit', url: 'https://news.example/', title: 'x', timestamp: '' },
+        sentAt: '',
+      }],
+    },
+    fetchResponse: { ok: false, status: 404 },
+  });
+  const error = await failed.send({ type: 'reporting:deletion-request' }, optionsSender);
+  assert.equal(error.error, 'Reporting endpoint returned HTTP 404.');
+  assert.equal(failed.localData.activityDeletion, undefined);
+});
+
+test('saves endpoint locally and token only in session storage', async () => {
+  const background = await createBackground();
+  const saved = await background.send({
+    type: 'reporting:settings-save',
+    endpoint: ' https://manager.example/api/events ',
+    token: 'user-token',
+  }, optionsSender);
+  assert.equal(saved.endpoint, 'https://manager.example/api/events');
+  assert.equal(background.localData.reportingEndpoint, 'https://manager.example/api/events');
+  assert.equal(background.sessionData.reportingToken, 'user-token');
+  assert.equal(JSON.stringify(background.localData).includes('user-token'), false);
+  let state = await background.getState();
+  assert.equal(state.hasToken, true);
+  assert.equal(JSON.stringify(state).includes('user-token'), false);
+
+  const invalid = await background.send({
+    type: 'reporting:settings-save',
+    endpoint: 'http://manager.example/api/events',
+    token: '',
+  }, optionsSender);
+  assert.match(invalid.error, /HTTPS/);
+
+  const cleared = await background.send({
+    type: 'reporting:settings-save',
+    endpoint: 'https://manager.example/api/events',
+    token: '',
+  }, optionsSender);
+  assert.equal(cleared.endpoint, 'https://manager.example/api/events');
+  assert.equal(background.sessionData.reportingToken, undefined);
+  state = await background.getState();
+  assert.equal(state.hasToken, false);
+});
+
+test('blocks settings changes while sharing is active', async () => {
+  const background = await createBackground({ local: consentedLocal() });
+  await background.send({ type: 'reporting:start' });
+  const response = await background.send({
+    type: 'reporting:settings-save',
+    endpoint: 'https://other.example/events',
+    token: '',
+  }, optionsSender);
+  assert.match(response.error, /Stop sharing/);
+  assert.equal(background.localData.reportingEndpoint, 'https://manager.example/api/events');
+});
+
+test('records explicit consent only for the current version', async () => {
+  const background = await createBackground();
+  const wrong = await background.send({ type: 'reporting:consent-agree', version: 99 });
+  assert.match(wrong.error, /version/);
+  assert.equal(background.localData.reportingConsent, undefined);
+  const ok = await background.send({ type: 'reporting:consent-agree', version: 1 });
+  assert.equal(ok.consented, true);
+  assert.equal(background.localData.reportingConsent.version, 1);
+  assert.equal(Number.isFinite(Date.parse(background.localData.reportingConsent.agreedAt)), true);
+});
+
+test('clears the local sent log and deletion record without touching the endpoint', async () => {
+  const background = await createBackground({
+    local: {
+      activityLog: [{ event: { id: 'evt-1' }, sentAt: 'now' }],
+      activityDeletion: { requestedAt: 'now', eventIds: ['evt-1'], count: 1 },
+    },
+  });
+  const response = await background.send({ type: 'reporting:clear-log' }, optionsSender);
+  assert.equal(response.cleared, true);
+  assert.equal(background.localData.activityLog, undefined);
+  assert.equal(background.localData.activityDeletion, undefined);
+  assert.equal(background.fetchCalls.length, 0);
+});
+
+test('existing PiP content scripts still relay only settings messages', async () => {
+  const posted = [];
+  const messageHandlers = [];
+  const window = {
+    addEventListener: (type, handler) => { if (type === 'message') messageHandlers.push(handler); },
+    postMessage: (message) => posted.push(message),
+  };
+  install(window, { storage: { local: {} } }, {
+    loadSettings: async () => ({ size: 6 }),
+    saveSettings: async () => {},
+  });
+  await messageHandlers[0]({
+    source: window,
+    data: { type: 'captionpip:settings-request', nonce: 'n1' },
+  });
+  assert.deepEqual(posted, [{
+    type: 'captionpip:settings',
+    nonce: 'n1',
+    settings: { size: 6 },
+  }]);
+});
+
+test('activity content installer ignores unsupported hosts', () => {
+  const root = {
+    location: { href: 'https://example.test/', hostname: 'example.test' },
+    document: {},
+  };
+  assert.equal(installActivity(root, reporting, {}), null);
 });

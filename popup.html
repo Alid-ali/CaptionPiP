@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Work Activity Share</title>
+    <link rel="stylesheet" href="activity.css">
+    <script src="reporting.js" defer></script>
+    <script src="popup.js" defer></script>
+  </head>
+  <body class="popup">
+    <main>
+      <header class="popup-header">
+        <div>
+          <h1>Work Activity Share</h1>
+          <p class="subtitle">Voluntary activity sharing</p>
+        </div>
+        <span id="on-badge" class="badge" role="status" aria-label="Sharing is on" hidden>ON</span>
+      </header>
+
+      <section id="consent-panel" class="panel" aria-labelledby="consent-title" hidden>
+        <h2 id="consent-title">Your choice before sharing</h2>
+        <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, plus visible caption text on YouTube and Netflix. Each event includes a timestamp.</p>
+        <p><strong>Who receives it:</strong> <span id="consent-recipient">the manager endpoint you configure in Settings</span>.</p>
+        <p><strong>How long it is kept:</strong> the receiving endpoint must keep events for no more than 90 days. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
+        <p><strong>Never shared:</strong> incognito activity, history from before you press Start, form inputs, passwords, cookies, or other page content.</p>
+        <label class="check-row" for="consent-checkbox">
+          <input id="consent-checkbox" type="checkbox">
+          <span>I understand and agree to share this activity.</span>
+        </label>
+        <button id="consent-agree" type="button">Agree and continue</button>
+        <p id="consent-status" class="status" role="status" aria-live="polite"></p>
+        <a href="privacy.html" target="_blank" rel="noopener">Read the privacy notice</a>
+      </section>
+
+      <section id="sharing-panel" class="panel" aria-label="Sharing controls" hidden>
+        <p id="sharing-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <div class="button-row">
+          <button id="start-sharing" type="button">Start sharing</button>
+          <button id="stop-sharing" type="button">Stop sharing</button>
+        </div>
+        <div class="secondary-row">
+          <button id="open-options" type="button" class="secondary">Settings &amp; sent log</button>
+          <button id="open-pip" type="button" class="secondary">Open CaptionPiP</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
