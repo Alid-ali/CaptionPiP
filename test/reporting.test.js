@@ -2,6 +2,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const reporting = require('../reporting.js');
 
+test('uses a named, fixed destination and requests its origin', () => {
+  assert.equal(reporting.CONSENT_VERSION, 3);
+  assert.equal(reporting.DESTINATION_URL,
+    'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d');
+  assert.equal(reporting.RECIPIENT_NAME, 'Manager reporting inbox');
+  assert.deepEqual(reporting.requiredOrigins(reporting.DESTINATION_URL), [
+    'https://webhook.site/*',
+    'https://*.youtube.com/*',
+    'https://*.netflix.com/*',
+  ]);
+});
+
 test('accepts a secure endpoint and preserves its API path', () => {
   assert.equal(
     reporting.normalizeEndpoint(' https://manager.example/api/events '),

@@ -60,7 +60,7 @@ const createOptions = async ({
 } = {}) => {
   const ids = [
     'consent-panel', 'consent-checkbox', 'consent-agree', 'consent-status',
-    'consent-recipient', 'options-main', 'active-warning', 'endpoint', 'token',
+    'consent-recipient', 'options-main', 'active-warning', 'token',
     'token-status', 'save-settings', 'settings-status', 'log-summary', 'log-empty',
     'sent-log', 'deletion-status', 'request-deletion', 'clear-log', 'log-status',
   ];
@@ -68,7 +68,7 @@ const createOptions = async ({
   const state = {
     active: false,
     uploadError: '',
-    endpoint: '',
+    endpoint: reporting.DESTINATION_URL,
     consent: { current: false, agreedAt: '' },
     log: [],
     deletion: null,
@@ -89,16 +89,10 @@ const createOptions = async ({
         }
         if (message.type === 'reporting:settings-save') {
           if (saveError) return { error: saveError };
-          if (state.active) return { error: 'Stop sharing before changing the endpoint or token.' };
-          try {
-            const endpoint = reporting.normalizeEndpoint(message.endpoint);
-            state.endpoint = endpoint;
-            sessionToken = message.token;
-            state.hasToken = Boolean(message.token);
-            return { endpoint };
-          } catch (error) {
-            return { error: error.message };
-          }
+          if (state.active) return { error: 'Stop sharing before changing the token.' };
+          sessionToken = message.token;
+          state.hasToken = Boolean(message.token);
+          return { saved: true };
         }
         if (message.type === 'reporting:deletion-request') {
           if (deletionError) return { error: deletionError };
@@ -128,6 +122,7 @@ const createOptions = async ({
     chrome,
     document,
     CaptionPiPReporting: reporting,
+    URL,
     console,
   });
   await flush();
@@ -150,7 +145,7 @@ const pageLog = () => ({
     title: 'News story',
   },
   sentAt: '2026-12-23T00:30:01.000Z',
-  endpoint: 'https://manager.example/api/events',
+  endpoint: reporting.DESTINATION_URL,
 });
 const captionLog = () => ({
   event: {
@@ -163,7 +158,7 @@ const captionLog = () => ({
     caption: 'Visible line',
   },
   sentAt: '2026-12-23T00:31:01.000Z',
-  endpoint: 'https://manager.example/api/events',
+  endpoint: reporting.DESTINATION_URL,
 });
 const consent = { current: true, agreedAt: '2026-12-23T00:00:00.000Z' };
 
@@ -183,6 +178,8 @@ test('options page gates everything behind explicit consent on first use', async
   assert.equal(options.state.consent.current, true);
   assert.equal(options.el('consent-panel').hidden, true);
   assert.equal(options.el('options-main').hidden, false);
+  assert.equal(options.el('consent-recipient').textContent,
+    'Manager reporting inbox (webhook.site)');
   assert.ok(options.messages.some((message) =>
     message.type === 'reporting:consent-agree' && message.version === reporting.CONSENT_VERSION));
   assert.equal(options.el('log-empty').hidden, false);
@@ -190,59 +187,46 @@ test('options page gates everything behind explicit consent on first use', async
   assert.equal(options.el('clear-log').disabled, true);
 });
 
-test('saving settings normalizes the endpoint, clears the token field, and keeps the token session-only', async () => {
+test('saving settings keeps only the optional token and fixed destination', async () => {
   const options = await createOptions({ initial: { consent } });
   assert.equal(options.el('options-main').hidden, false);
-  assert.equal(options.el('endpoint').value, '');
-  options.el('endpoint').value = ' https://manager.example/api/events ';
+  assert.equal(options.el('endpoint'), undefined);
   options.el('token').value = 'session-only-token';
   await options.el('save-settings').fire('click');
 
-  assert.ok(options.messages.some((message) =>
-    message.type === 'reporting:settings-save' &&
-    message.endpoint === ' https://manager.example/api/events ' &&
-    message.token === 'session-only-token'));
+  const savedMessage = options.messages.find((message) => message.type === 'reporting:settings-save');
+  assert.equal(savedMessage.endpoint, undefined);
+  assert.equal(savedMessage.token, 'session-only-token');
+  assert.equal(options.state.endpoint, reporting.DESTINATION_URL);
   assert.equal(options.sessionToken, 'session-only-token');
-  assert.equal(options.el('endpoint').value, 'https://manager.example/api/events');
   assert.equal(options.el('token').value, '');
   assert.equal(options.el('settings-status').textContent, 'Settings saved.');
   assert.match(options.el('token-status').textContent, /stored for this browser session/);
-  assert.equal(options.el('endpoint').disabled, false);
   assert.equal(options.el('save-settings').disabled, false);
 });
 
-test('invalid endpoint and blocked settings changes show errors without saving', async () => {
-  const options = await createOptions({ initial: { consent } });
-  options.el('endpoint').value = 'http://manager.example/api/events';
-  options.el('token').value = 'nope';
-  await options.el('save-settings').fire('click');
-  assert.match(options.el('settings-status').textContent, /HTTPS/);
-  assert.equal(options.state.endpoint, '');
-  assert.equal(options.el('token').value, 'nope');
-  assert.equal(options.el('token').value === '' ? false : true, true);
-
+test('blocked token changes while sharing is active show an error', async () => {
   const active = await createOptions({
     initial: {
       consent,
       active: true,
-      endpoint: 'https://manager.example/api/events',
       uploadError: 'Reporting endpoint returned HTTP 503.',
     },
   });
   assert.equal(active.el('active-warning').hidden, false);
   assert.match(active.el('active-warning').textContent, /Last upload failed: Reporting endpoint returned HTTP 503/);
-  assert.equal(active.el('endpoint').disabled, true);
+  assert.equal(active.el('active-warning').textContent.includes('endpoint or token'), false);
   assert.equal(active.el('token').disabled, true);
   assert.equal(active.el('save-settings').disabled, true);
   await active.el('save-settings').fire('click');
-  assert.equal(active.el('endpoint').value, 'https://manager.example/api/events');
+  assert.match(active.el('settings-status').textContent, /Stop sharing before changing the token/);
 });
 
 test('sent log shows each exact JSON payload, metadata, and deletion status', async () => {
   const options = await createOptions({
     initial: {
       consent,
-      endpoint: 'https://manager.example/api/events',
+      endpoint: reporting.DESTINATION_URL,
       log: [pageLog(), captionLog()],
       deletion: {
         requestedAt: '2026-12-23T01:00:00.000Z',
@@ -276,7 +260,7 @@ test('request deletion sends a message, reports errors, and updates the log stat
   const options = await createOptions({
     initial: {
       consent,
-      endpoint: 'https://manager.example/api/events',
+      endpoint: reporting.DESTINATION_URL,
       log: [pageLog(), captionLog()],
     },
   });
@@ -286,7 +270,7 @@ test('request deletion sends a message, reports errors, and updates the log stat
   assert.match(options.el('deletion-status').textContent, /Deletion requested for 2 event\(s\)/);
 
   const failed = await createOptions({
-    initial: { consent, endpoint: 'https://manager.example/api/events', log: [pageLog()] },
+    initial: { consent, endpoint: reporting.DESTINATION_URL, log: [pageLog()] },
     deletionError: 'Reporting endpoint returned HTTP 404.',
   });
   await failed.el('request-deletion').fire('click');
@@ -299,7 +283,7 @@ test('clearing the local log removes rows and explains it does not delete endpoi
   const options = await createOptions({
     initial: {
       consent,
-      endpoint: 'https://manager.example/api/events',
+      endpoint: reporting.DESTINATION_URL,
       log: [pageLog()],
     },
   });

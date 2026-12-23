@@ -12,11 +12,11 @@ The extension does not add precise location, GPS, IP lookups, Wi-Fi names, route
 
 ## Who receives it
 
-Only the HTTPS reporting endpoint you configure in Settings, normally your manager's or organization's receiver. The extension developer receives nothing.
+The fixed recipient is the Manager reporting inbox on webhook.site. Events are transmitted to that third-party service over HTTPS. The inbox owner and service provider may be able to access submitted events. The extension code has no other reporting destination.
 
 ## How long it is kept
 
-- Receiving endpoint: no more than 90 days; the endpoint operator must honor this retention limit and deletion requests.
+- Webhook.site's retention policy applies to submitted events; the extension cannot impose an expiry date or verify server-side deletion.
 - This device: the latest 500 sent events stay in extension storage until you clear the log or remove the extension.
 - Optional bearer token: session storage only, cleared when the browser session ends or you save a blank token.
 
@@ -25,8 +25,8 @@ Only the HTTPS reporting endpoint you configure in Settings, normally your manag
 - **Agree first:** no sharing starts until you tick the agreement box and continue.
 - **Stop sharing:** clears the ON badge, aborts in-flight uploads, and discards anything unsent immediately. Nothing is queued. Closing the browser also stops sharing.
 - **Sent log:** Settings shows the exact JSON sent for recent events.
-- **Delete:** **Request deletion of sent data** sends a `deletion_request` for the recorded event IDs to your endpoint. **Clear local log** removes only the local copy.
-- **Withdraw:** clear endpoint/token, clear the log, and remove the extension if desired.
+- **Delete:** **Request deletion of sent data** sends a deletion request (`deletion_request`) for the recorded event IDs to webhook.site, but does not guarantee server-side deletion. **Clear local log** removes only the local copy.
+- **Withdraw:** stop sharing, clear the optional token, clear the log, and remove the extension if desired.
 
 ## YouTube and Netflix limits
 
@@ -35,7 +35,7 @@ Only the HTTPS reporting endpoint you configure in Settings, normally your manag
 
 ## Secrets
 
-Do not embed a shared secret or API key in extension code; extension files are readable by anyone who installs the extension. Use a short-lived per-user token entered in Settings (session-only) or a sign-in flow with server-side token exchange.
+The fixed destination URL is included in extension code and is readable by anyone who installs the extension; it is not an authentication secret. Do not embed a separate shared secret or API key in extension code. Use a short-lived per-user token entered in Settings (session-only) or a sign-in flow with server-side token exchange.
 
 ## Network errors
 

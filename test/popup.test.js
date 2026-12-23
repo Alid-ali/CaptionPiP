@@ -51,7 +51,7 @@ const createPopup = async ({
   const state = {
     active: false,
     uploadError: '',
-    endpoint: '',
+    endpoint: reporting.DESTINATION_URL,
     consent: { current: false, agreedAt: '' },
     log: [],
     deletion: null,
@@ -104,6 +104,7 @@ const createPopup = async ({
     window,
     document: { getElementById: (id) => elements.get(id) },
     CaptionPiPReporting: reporting,
+    URL,
     console,
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../popup.js'), 'utf8'), context);
@@ -127,7 +128,8 @@ test('first popup use shows consent and requires explicit agreement before contr
   assert.equal(popup.el('sharing-panel').hidden, true);
   assert.equal(popup.el('on-badge').hidden, true);
   assert.equal(popup.messageTypes().includes('reporting:start'), false);
-  assert.match(popup.el('consent-recipient').textContent, /manager endpoint/);
+  assert.equal(popup.el('consent-recipient').textContent,
+    'Manager reporting inbox (webhook.site)');
 
   await popup.el('consent-agree').fire('click');
   assert.match(popup.el('consent-status').textContent, /Check the box/);
@@ -143,40 +145,41 @@ test('first popup use shows consent and requires explicit agreement before contr
   assert.ok(popup.messages.some((message) =>
     message.type === 'reporting:consent-agree' && message.version === reporting.CONSENT_VERSION));
   assert.equal(popup.el('sharing-status').textContent,
-    'Set an HTTPS endpoint in Settings before starting.');
-  assert.equal(popup.el('start-sharing').disabled, true);
+    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
+  assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('stop-sharing').disabled, true);
+  assert.equal(popup.permissionCalls.length, 0);
 });
 
-test('requires an endpoint before Start can request permissions', async () => {
+test('shows the fixed recipient while sharing is off without starting automatically', async () => {
   const popup = await createPopup({
     initial: { consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' } },
   });
   assert.equal(popup.el('sharing-panel').hidden, false);
-  assert.equal(popup.el('start-sharing').disabled, true);
-  await popup.el('start-sharing').fire('click');
+  assert.equal(popup.el('start-sharing').disabled, false);
+  assert.equal(popup.el('sharing-status').textContent,
+    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
   assert.equal(popup.permissionCalls.length, 0);
   assert.equal(popup.messageTypes().includes('reporting:start'), false);
-  assert.match(popup.el('sharing-status').textContent, /Set an HTTPS endpoint/);
 });
 
 test('popup Start requests permissions then starts, shows ON, and Stop turns sharing off', async () => {
   const popup = await createPopup({
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
-      endpoint: 'https://manager.example/api/events',
     },
   });
   assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('stop-sharing').disabled, true);
   assert.equal(popup.el('on-badge').hidden, true);
-  assert.equal(popup.el('sharing-status').textContent, 'Sharing is off.');
+  assert.equal(popup.el('sharing-status').textContent,
+    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
 
   await popup.el('start-sharing').fire('click');
   assert.deepEqual(popup.permissionCalls, [{
     permissions: ['tabs'],
     origins: [
-      'https://manager.example/*',
+      'https://webhook.site/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
     ],
@@ -192,7 +195,8 @@ test('popup Start requests permissions then starts, shows ON, and Stop turns sha
   await popup.el('stop-sharing').fire('click');
   assert.equal(popup.messageTypes().includes('reporting:stop'), true);
   assert.equal(popup.el('on-badge').hidden, true);
-  assert.equal(popup.el('sharing-status').textContent, 'Sharing is off.');
+  assert.equal(popup.el('sharing-status').textContent,
+    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
   assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('stop-sharing').disabled, true);
 });
@@ -202,7 +206,6 @@ test('permission denial leaves sharing off and explains why', async () => {
     permissionsGranted: false,
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
-      endpoint: 'https://manager.example/api/events',
     },
   });
   await popup.el('start-sharing').fire('click');
@@ -218,7 +221,6 @@ test('popup shows upload errors while ON and keeps Stop available', async () => 
   const popup = await createPopup({
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
-      endpoint: 'https://manager.example/api/events',
       active: true,
       uploadError: 'Reporting endpoint returned HTTP 503.',
     },
@@ -237,7 +239,6 @@ test('popup opens settings, and surfaces a Start error without closing', async (
     startError: 'Service worker unavailable',
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
-      endpoint: 'https://manager.example/api/events',
     },
   });
   await popup.el('open-options').fire('click');
@@ -253,7 +254,6 @@ test('popup opens CaptionPiP and closes after success', async () => {
   const popup = await createPopup({
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
-      endpoint: 'https://manager.example/api/events',
     },
   });
   await popup.el('open-pip').fire('click');

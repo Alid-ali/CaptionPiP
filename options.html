@@ -18,8 +18,8 @@
       <section id="consent-panel" class="panel" aria-labelledby="consent-title" hidden>
         <h2 id="consent-title">Your choice before sharing</h2>
         <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, visible caption text on YouTube and Netflix, and the browser-reported online status and broad connection class when available. Network details are included only with these events, with no polling. Each event includes a timestamp. The online signal may not prove internet access.</p>
-        <p><strong>Who receives it:</strong> <span id="consent-recipient">the manager endpoint you configure below</span>.</p>
-        <p><strong>How long it is kept:</strong> the receiving endpoint must keep events for no more than 90 days. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
+        <p><strong>Who receives it:</strong> <span id="consent-recipient">Manager reporting inbox (webhook.site)</span>. Webhook.site processes these events, and the inbox owner may view them.</p>
+        <p><strong>Retention:</strong> webhook.site's retention policy applies; this extension cannot enforce an expiry or deletion. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
         <p><strong>Never collected in event data:</strong> precise location, GPS, IP lookups, Wi-Fi names, router details, network traffic contents, incognito activity, earlier history, form inputs, passwords, cookies, or other page content. The endpoint can still see the public IP address used for the HTTPS connection.</p>
         <label class="check-row" for="consent-checkbox">
           <input id="consent-checkbox" type="checkbox">
@@ -33,14 +33,13 @@
       <div id="options-main" hidden>
         <section class="panel" aria-labelledby="settings-title">
           <h2 id="settings-title">Sharing settings</h2>
-          <p id="active-warning" class="warning" hidden>Sharing is on. Stop sharing from the toolbar popup before changing the endpoint or token.</p>
-          <label for="endpoint">HTTPS reporting endpoint</label>
-          <input id="endpoint" type="url" autocomplete="url" placeholder="https://manager.example/api/events">
+          <p id="active-warning" class="warning" hidden>Sharing is on. Stop sharing from the toolbar popup before changing the token.</p>
+          <p>Recipient: Manager reporting inbox (webhook.site).</p>
           <label for="token">Bearer token (optional; kept only until this browser session ends)</label>
-          <input id="token" type="password" autocomplete="off" placeholder="Leave blank if the endpoint does not need a token">
+          <input id="token" type="password" autocomplete="off" placeholder="Leave blank if the receiver does not need a token">
           <p id="token-status" class="hint"></p>
           <div class="button-row">
-            <button id="save-settings" type="button">Save settings</button>
+            <button id="save-settings" type="button">Save token</button>
           </div>
           <p id="settings-status" class="status" role="status" aria-live="polite"></p>
           <p class="hint">Use the toolbar popup to Start and Stop sharing. Never put a shared secret or API key in extension code; use a short-lived per-user token or your own sign-in flow.</p>

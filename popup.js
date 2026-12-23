@@ -29,8 +29,7 @@
     consentPanel.hidden = agreed;
     sharingPanel.hidden = !agreed;
     if (!agreed) {
-      consentRecipient.textContent = state?.endpoint ||
-        'the manager endpoint you configure in Settings';
+      consentRecipient.textContent = `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
       onBadge.hidden = true;
       return;
     }
@@ -39,7 +38,7 @@
     onBadge.textContent = 'ON';
     onBadge.hidden = !active;
     onBadge.classList.toggle('badge-error', Boolean(state.uploadError));
-    startButton.disabled = busy || active || !state.endpoint;
+    startButton.disabled = busy || active;
     stopButton.disabled = busy || !active;
 
     if (notice) {
@@ -48,10 +47,8 @@
       sharingStatus.textContent = `Sharing is on. Last upload failed: ${state.uploadError}`;
     } else if (active) {
       sharingStatus.textContent = 'Sharing is on.';
-    } else if (!state.endpoint) {
-      sharingStatus.textContent = 'Set an HTTPS endpoint in Settings before starting.';
     } else {
-      sharingStatus.textContent = 'Sharing is off.';
+      sharingStatus.textContent = `Sharing is off. Recipient: ${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(state.endpoint).hostname})`;
     }
   };
 
@@ -86,11 +83,6 @@
   });
 
   startButton.addEventListener('click', async () => {
-    if (!state?.endpoint) {
-      notice = 'Set an HTTPS endpoint in Settings before starting.';
-      render();
-      return;
-    }
     busy = true;
     notice = '';
     render();

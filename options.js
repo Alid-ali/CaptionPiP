@@ -7,7 +7,6 @@
   const consentRecipient = element('consent-recipient');
   const optionsMain = element('options-main');
   const activeWarning = element('active-warning');
-  const endpointInput = element('endpoint');
   const tokenInput = element('token');
   const tokenStatus = element('token-status');
   const saveSettingsButton = element('save-settings');
@@ -19,13 +18,12 @@
   const requestDeletionButton = element('request-deletion');
   const clearLogButton = element('clear-log');
   const logStatus = element('log-status');
-  const activeWarningText = 'Sharing is on. Stop sharing from the toolbar popup before changing the endpoint or token.';
+  const activeWarningText = 'Sharing is on. Stop sharing from the toolbar popup before changing the token.';
 
   let state = null;
   let busy = false;
   let settingsNotice = '';
   let logNotice = '';
-  let loadedEndpoint = null;
 
   const send = async (message) => {
     const response = await chrome.runtime.sendMessage(message);
@@ -80,16 +78,15 @@
     consentPanel.hidden = agreed;
     optionsMain.hidden = !agreed;
     if (!agreed) {
-      consentRecipient.textContent = state?.endpoint || 'the manager endpoint you configure below';
+      consentRecipient.textContent = `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
       return;
     }
 
     const active = Boolean(state.active);
     activeWarning.hidden = !active;
     activeWarning.textContent = state.uploadError
-      ? `Sharing is on. Last upload failed: ${state.uploadError} Stop sharing from the toolbar popup before changing settings.`
+      ? `Sharing is on. Last upload failed: ${state.uploadError} Stop sharing from the toolbar popup before changing the token.`
       : activeWarningText;
-    endpointInput.disabled = busy || active;
     tokenInput.disabled = busy || active;
     saveSettingsButton.disabled = busy || active;
     tokenStatus.textContent = state.hasToken
@@ -101,10 +98,6 @@
 
   const applyState = (nextState) => {
     state = nextState;
-    if (loadedEndpoint !== state.endpoint) {
-      endpointInput.value = state.endpoint || '';
-      loadedEndpoint = state.endpoint;
-    }
     render();
   };
 
@@ -141,14 +134,11 @@
     settingsNotice = '';
     render();
     try {
-      const response = await send({
+      await send({
         type: 'reporting:settings-save',
-        endpoint: endpointInput.value,
         token: tokenInput.value,
       });
       tokenInput.value = '';
-      endpointInput.value = response.endpoint;
-      loadedEndpoint = response.endpoint;
       settingsNotice = 'Settings saved.';
       await refresh();
     } catch (error) {

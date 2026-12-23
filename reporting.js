@@ -3,7 +3,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
-  const CONSENT_VERSION = 2;
+  const CONSENT_VERSION = 3;
+  const DESTINATION_URL = 'https://webhook.site/6825b63c-0d56-4347-886c-003aa49fe89d';
+  const RECIPIENT_NAME = 'Manager reporting inbox';
   const RETENTION_DAYS = 90;
   const MAX_LOG_ENTRIES = 500;
   const NETWORK_EFFECTIVE_TYPES = Object.freeze(['slow-2g', '2g', '3g', '4g']);
@@ -182,8 +184,10 @@
     CAPTION_ORIGINS,
     CAPTION_SELECTORS,
     CONSENT_VERSION,
+    DESTINATION_URL,
     MAX_LOG_ENTRIES,
     REQUIRED_PERMISSIONS,
+    RECIPIENT_NAME,
     RETENTION_DAYS,
     createDeletionRequest,
     createEvent,

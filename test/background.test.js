@@ -24,7 +24,6 @@ const contentSender = (overrides = {}) => ({
 });
 const consentedLocal = (overrides = {}) => ({
   reportingConsent: { version: reporting.CONSENT_VERSION, agreedAt: '2026-12-23T00:00:00.000Z' },
-  reportingEndpoint: 'https://manager.example/api/events',
   ...overrides,
 });
 
@@ -102,6 +101,7 @@ const createBackground = async (options = {}) => {
       },
     },
     runtime: {
+      onInstalled: register('installed'),
       onMessage: register('message'),
       getURL: (path) => `chrome-extension://test/${path}`,
     },
@@ -144,6 +144,7 @@ const createBackground = async (options = {}) => {
       error: (...args) => logs.error.push(args.map(String).join(' ')),
     },
   };
+  if (options.reporting) context.CaptionPiPReporting = options.reporting;
   if (options.navigator) context.navigator = options.navigator;
   context.importScripts = (...scripts) => {
     for (const script of scripts) {
@@ -191,6 +192,31 @@ test('loads the reporting helper before handling extension messages', async () =
   const background = await createBackground();
   assert.deepEqual(background.importedScripts, ['reporting.js']);
   assert.equal((await background.getState()).error, undefined);
+});
+
+test('uses the fixed destination and clears a legacy endpoint during installation', async () => {
+  const background = await createBackground({
+    local: {
+      reportingEndpoint: 'https://old.example/events',
+      reportingConsent: {
+        version: reporting.CONSENT_VERSION,
+        agreedAt: '2026-12-23T00:00:00.000Z',
+      },
+    },
+  });
+  assert.equal((await background.getState()).endpoint, reporting.DESTINATION_URL);
+  await background.listeners.installed({ reason: 'update' });
+  assert.equal(background.localData.reportingEndpoint, undefined);
+});
+
+test('rejects an unconfigured fixed destination before starting', async () => {
+  const background = await createBackground({
+    reporting: { ...reporting, DESTINATION_URL: 'https://receiver.invalid/events' },
+    local: consentedLocal(),
+  });
+  const response = await background.send({ type: 'reporting:start' });
+  assert.match(response.error, /destination has not been configured/i);
+  assert.equal(background.sessionData.captionpipReporting, undefined);
 });
 
 test('opens CaptionPiP from the popup for the active tab', async () => {
@@ -247,7 +273,7 @@ test('restores the ON badge for an active sharing session after a worker restart
     session: {
       captionpipReporting: {
         active: true,
-        endpoint: 'https://manager.example/api/events',
+        endpoint: reporting.DESTINATION_URL,
         token: '',
         startedAt: '2026-12-23T00:00:00.000Z',
         seen: [],
@@ -270,7 +296,6 @@ test('requires an extension page for sharing controls', async () => {
 test('does not upload before consent and Start, and never activates without permission', async () => {
   const activeTab = { id: 1, active: true, incognito: false, url: 'https://news.example/story', title: 'Story' };
   const background = await createBackground({
-    local: { reportingEndpoint: 'https://manager.example/api/events' },
     activeTabs: [activeTab],
   });
   await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
@@ -291,7 +316,6 @@ test('does not upload before consent and Start, and never activates without perm
 test('requires renewed consent before sharing the new network diagnostics', async () => {
   const background = await createBackground({
     local: {
-      reportingEndpoint: 'https://manager.example/api/events',
       reportingConsent: {
         version: 1,
         agreedAt: '2026-12-23T00:00:00.000Z',
@@ -318,7 +342,7 @@ test('does not start when required browser permissions were denied', async () =>
   assert.deepEqual(background.permissionContainsCalls, [{
     permissions: ['tabs'],
     origins: [
-      'https://manager.example/*',
+      'https://webhook.site/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
     ],
@@ -368,7 +392,7 @@ test('start shows ON, captures the active page, and sends authenticated JSON wit
   assert.equal(background.fetchCalls.length, 1);
 
   const [endpoint, init] = background.fetchCalls[0];
-  assert.equal(endpoint, 'https://manager.example/api/events');
+  assert.equal(endpoint, reporting.DESTINATION_URL);
   assert.equal(init.method, 'POST');
   assert.equal(init.credentials, 'omit');
   assert.equal(init.cache, 'no-store');
@@ -749,7 +773,7 @@ test('stores only the latest 500 sent events in the local log', async () => {
       title: 'Old',
     },
     sentAt: '2026-12-23T00:00:00.000Z',
-    endpoint: 'https://manager.example/api/events',
+    endpoint: reporting.DESTINATION_URL,
   }));
   const activeTab = {
     id: 1, active: true, incognito: false, url: 'https://news.example/new', title: 'New',
@@ -765,7 +789,7 @@ test('stores only the latest 500 sent events in the local log', async () => {
   assert.equal(log.at(-1).event.url, 'https://news.example/new');
 });
 
-test('requests deletion for every event ID in the sent log', async () => {
+test('requests deletion only for events sent to the fixed destination', async () => {
   const log = ['evt-1', 'evt-2'].map((id) => ({
     event: {
       version: 1,
@@ -776,10 +800,15 @@ test('requests deletion for every event ID in the sent log', async () => {
       title: 'Story',
     },
     sentAt: '2026-12-23T00:00:00.000Z',
-    endpoint: 'https://manager.example/api/events',
+    endpoint: reporting.DESTINATION_URL,
   }));
+  log.push({
+    event: { id: 'legacy-event' },
+    sentAt: '2026-12-23T00:00:00.000Z',
+    endpoint: 'https://old.example/events',
+  });
   const background = await createBackground({
-    local: { reportingEndpoint: 'https://manager.example/api/events', activityLog: log },
+    local: { activityLog: log },
     session: { reportingToken: 'session-token' },
   });
   const response = await background.send({ type: 'reporting:deletion-request' }, optionsSender);
@@ -787,7 +816,7 @@ test('requests deletion for every event ID in the sent log', async () => {
   assert.equal(response.count, 2);
   assert.equal(background.fetchCalls.length, 1);
   const [endpoint, init] = background.fetchCalls[0];
-  assert.equal(endpoint, 'https://manager.example/api/events');
+  assert.equal(endpoint, reporting.DESTINATION_URL);
   assert.equal(init.headers.Authorization, 'Bearer session-token');
   assert.equal(init.credentials, 'omit');
   const deletion = fetchBody(background.fetchCalls[0]);
@@ -801,7 +830,7 @@ test('requests deletion for every event ID in the sent log', async () => {
 
 test('deletion request reports missing logs and endpoint failures', async () => {
   const empty = await createBackground({
-    local: { reportingEndpoint: 'https://manager.example/api/events' },
+    local: { activityLog: [] },
   });
   const none = await empty.send({ type: 'reporting:deletion-request' }, optionsSender);
   assert.match(none.error, /No sent events/);
@@ -809,10 +838,10 @@ test('deletion request reports missing logs and endpoint failures', async () => 
 
   const failed = await createBackground({
     local: {
-      reportingEndpoint: 'https://manager.example/api/events',
       activityLog: [{
         event: { id: 'evt-1', type: 'page_visit', url: 'https://news.example/', title: 'x', timestamp: '' },
         sentAt: '',
+        endpoint: reporting.DESTINATION_URL,
       }],
     },
     fetchResponse: { ok: false, status: 404 },
@@ -822,37 +851,30 @@ test('deletion request reports missing logs and endpoint failures', async () => 
   assert.equal(failed.localData.activityDeletion, undefined);
 });
 
-test('saves endpoint locally and token only in session storage', async () => {
+test('saves only the optional token and keeps the destination fixed', async () => {
   const background = await createBackground();
   const saved = await background.send({
     type: 'reporting:settings-save',
-    endpoint: ' https://manager.example/api/events ',
+    endpoint: 'https://untrusted.example/events',
     token: 'user-token',
   }, optionsSender);
-  assert.equal(saved.endpoint, 'https://manager.example/api/events');
-  assert.equal(background.localData.reportingEndpoint, 'https://manager.example/api/events');
+  assert.equal(saved.saved, true);
+  assert.equal(background.localData.reportingEndpoint, undefined);
   assert.equal(background.sessionData.reportingToken, 'user-token');
   assert.equal(JSON.stringify(background.localData).includes('user-token'), false);
   let state = await background.getState();
   assert.equal(state.hasToken, true);
   assert.equal(JSON.stringify(state).includes('user-token'), false);
 
-  const invalid = await background.send({
-    type: 'reporting:settings-save',
-    endpoint: 'http://manager.example/api/events',
-    token: '',
-  }, optionsSender);
-  assert.match(invalid.error, /HTTPS/);
-
   const cleared = await background.send({
     type: 'reporting:settings-save',
-    endpoint: 'https://manager.example/api/events',
     token: '',
   }, optionsSender);
-  assert.equal(cleared.endpoint, 'https://manager.example/api/events');
+  assert.equal(cleared.saved, true);
   assert.equal(background.sessionData.reportingToken, undefined);
   state = await background.getState();
   assert.equal(state.hasToken, false);
+  assert.equal(state.endpoint, reporting.DESTINATION_URL);
 });
 
 test('blocks settings changes while sharing is active', async () => {
@@ -860,11 +882,10 @@ test('blocks settings changes while sharing is active', async () => {
   await background.send({ type: 'reporting:start' });
   const response = await background.send({
     type: 'reporting:settings-save',
-    endpoint: 'https://other.example/events',
-    token: '',
+    token: 'new-token',
   }, optionsSender);
   assert.match(response.error, /Stop sharing/);
-  assert.equal(background.localData.reportingEndpoint, 'https://manager.example/api/events');
+  assert.equal(background.sessionData.captionpipReporting.token, '');
 });
 
 test('records explicit consent only for the current version', async () => {

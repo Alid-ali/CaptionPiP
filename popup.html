@@ -21,8 +21,8 @@
       <section id="consent-panel" class="panel" aria-labelledby="consent-title" hidden>
         <h2 id="consent-title">Your choice before sharing</h2>
         <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, visible caption text on YouTube and Netflix, and the browser-reported online status and broad connection class when available. Network details are included only with these events, with no polling. Each event includes a timestamp. The online signal may not prove internet access.</p>
-        <p><strong>Who receives it:</strong> <span id="consent-recipient">the manager endpoint you configure in Settings</span>.</p>
-        <p><strong>How long it is kept:</strong> the receiving endpoint must keep events for no more than 90 days. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
+        <p><strong>Who receives it:</strong> <span id="consent-recipient">Manager reporting inbox (webhook.site)</span>. Webhook.site processes these events, and the inbox owner may view them.</p>
+        <p><strong>Retention:</strong> webhook.site's retention policy applies; this extension cannot enforce an expiry or deletion. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
         <p><strong>Never collected in event data:</strong> precise location, GPS, IP lookups, Wi-Fi names, router details, network traffic contents, incognito activity, earlier history, form inputs, passwords, cookies, or other page content. The endpoint can still see the public IP address used for the HTTPS connection.</p>
         <label class="check-row" for="consent-checkbox">
           <input id="consent-checkbox" type="checkbox">

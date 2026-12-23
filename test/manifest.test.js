@@ -9,7 +9,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 test('is a Manifest V3 extension named Work Activity Share with no banned APIs', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Work Activity Share');
-  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(manifest.version, '0.5.0');
   assert.ok(manifest.description.length > 20);
   assert.ok(manifest.minimum_chrome_version);
   const serialized = JSON.stringify(manifest);
@@ -22,7 +22,11 @@ test('is a Manifest V3 extension named Work Activity Share with no banned APIs',
 test('declares only minimal required permissions and optional tabs/HTTPS access', () => {
   assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
   assert.deepEqual(manifest.optional_permissions, ['tabs']);
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*']);
+  assert.deepEqual(manifest.optional_host_permissions, [
+    'https://webhook.site/*',
+    'https://*.youtube.com/*',
+    'https://*.netflix.com/*',
+  ]);
   assert.equal(manifest.host_permissions, undefined);
   assert.equal(JSON.stringify(manifest).includes('history'), false);
   assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
@@ -81,10 +85,17 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   }
   assert.match(html, /What is shared/);
   assert.match(html, /Who receives it/);
-  assert.match(html, /How long it is kept/);
-  assert.match(html, /90 days/);
+  assert.match(html, /Retention/);
+  assert.match(html, /webhook\.site/);
   assert.match(html, /Never collected in event data/);
   assert.match(html, /browser-reported online status/);
+  assert.doesNotMatch(html, /manager endpoint you configure/);
+});
+
+test('options no longer requests an endpoint from the user', () => {
+  const html = read('options.html');
+  assert.doesNotMatch(html, /id="endpoint"/);
+  assert.match(html, /Manager reporting inbox \(webhook\.site\)/);
 });
 
 test('privacy notice and README cover exclusions, retention, YouTube, Netflix, and secrets', () => {
@@ -92,8 +103,8 @@ test('privacy notice and README cover exclusions, retention, YouTube, Netflix, a
   const privacyHtml = read('privacy.html');
   const readme = read('README.md');
   for (const text of [privacy, privacyHtml]) {
-    for (const pattern of [/incognito/i, /form inputs/i, /passwords/i, /cookies/i, /90 days/i,
-      /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
+    for (const pattern of [/incognito/i, /form inputs/i, /passwords/i, /cookies/i,
+      /webhook\.site/i, /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
       assert.match(text, pattern);
     }
   }

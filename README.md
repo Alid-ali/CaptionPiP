@@ -2,18 +2,16 @@
 
 Work Activity Share is a Manifest V3 Chrome extension that lets a person voluntarily share limited browsing activity with their manager. It includes CaptionPiP's Picture-in-Picture caption controls.
 
-Sharing is off by default. It requires explicit consent, a configured HTTPS endpoint, and a manual **Start sharing** action.
+Sharing is off by default. It requires fresh explicit consent and a manual **Start sharing** action. Events go to the fixed Manager reporting inbox on webhook.site.
 
 ## Setup
 
 1. Run `npm test` to verify the extension logic.
 2. In Chrome 121+, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose this project folder.
 3. Click the **Work Activity Share** toolbar button to open the popup.
-4. On first use, read the consent summary (what is shared, who receives it, how long it is kept, and what is never shared). Tick the agreement box and select **Agree and continue**.
-5. Select **Settings & sent log**. Enter your manager's or organization's HTTPS endpoint, optionally enter a short-lived bearer token, and select **Save settings**.
-   - The endpoint must use `https://` with no username, password, query string, or fragment.
-   - The optional token is stored only in session storage and cleared when the browser session ends or you save a blank token.
-6. Return to the popup and select **Start sharing**. Grant the browser's permission prompt for tab access, your endpoint, YouTube/Netflix caption capture, and the optional technical-data category used for coarse network diagnostics.
+4. On first use, read the consent summary (what is shared, who receives it, the receiver's retention policy, and what is never shared). Tick the agreement box and select **Agree and continue**.
+5. In **Settings & sent log**, optionally enter a short-lived bearer token if the receiver requires one, then select **Save token**. The token stays in session storage and is cleared when the browser session ends or you save a blank token.
+6. Return to the popup and select **Start sharing**. Grant the browser's permission prompt for tab access, webhook.site, YouTube/Netflix caption capture, and the optional technical-data category used for coarse network diagnostics.
 7. The toolbar badge and popup show **ON** while sharing is active. Select **Stop sharing** at any time.
 
 ### Manager endpoint contract
@@ -67,7 +65,7 @@ Deletion request (sent from **Settings & sent log → Request deletion of sent d
 }
 ```
 
-The endpoint should deduplicate by `id` / `Idempotency-Key`, retain events for no more than 90 days, and delete the listed `eventIds` when it accepts a `deletion_request` (return `2xx` after queuing or completing deletion). The extension has no server of its own.
+The extension sends to the fixed webhook.site inbox. Webhook.site's own retention policy applies; the extension cannot enforce an expiry date. The deletion control sends event IDs in a `deletion_request`, but does not guarantee server-side deletion.
 
 ## What is collected and excluded
 
@@ -88,17 +86,17 @@ Stopping calls `AbortController.abort()` for in-flight uploads, removes the acti
 
 ## Consent, log, and deletion controls
 
-- **First use:** popup and settings show what is shared, who receives it (the configured endpoint), a 90-day receiving retention limit, local log retention, and exclusions. Nothing starts without ticking the agreement box and pressing **Agree and continue**.
+- **First use:** popup and settings disclose what is shared, the Manager reporting inbox on webhook.site, third-party processing and retention limits, local log retention, and exclusions. Nothing starts without ticking the agreement box and pressing **Agree and continue**.
 - **Popup:** Start sharing, Stop sharing, the visible **ON** badge, a status/error line, Settings & sent log, and Open CaptionPiP.
 - **Sent log:** the options page shows the latest 500 sent events with the exact JSON body sent, timestamp, URL/title, and caption text.
-- **Request deletion:** sends a `deletion_request` containing the recorded event IDs to the configured endpoint and displays the request status.
+- **Request deletion:** sends a `deletion_request` containing the recorded event IDs to webhook.site and displays the request status; server-side deletion is not guaranteed.
 - **Clear local log:** removes only this device's copy and says so; it does not pretend to delete data already received.
 
 See [PRIVACY.md](PRIVACY.md) or the in-extension [privacy.html](privacy.html) for the plain-language privacy notice.
 
 ## Shared secrets
 
-Do not put a shared secret, API key, or client secret in extension code or `manifest.json`. Extension packages are readable by anyone who installs them, so an embedded shared secret is not secret. Use a short-lived per-user token entered in Settings (kept only in session storage), or a real sign-in/OAuth flow where the token is exchanged server-side. The optional bearer token field is for a user-specific credential, not a shared secret.
+The fixed destination URL is included in extension code and is readable by anyone who installs the extension; it is not an authentication secret. Do not put a separate shared secret, API key, or client secret in extension code or `manifest.json`. Use a short-lived per-user token entered in Settings (kept only in session storage), or a real sign-in/OAuth flow where the token is exchanged server-side.
 
 ## YouTube in-page navigation and Netflix caption limits
 

@@ -6,7 +6,6 @@ if (typeof importScripts === 'function' && typeof globalThis.CaptionPiPReporting
 const REPORTING_SESSION_KEY = 'captionpipReporting';
 const REPORTING_ERROR_KEY = 'captionpipReportingError';
 const REPORTING_TOKEN_KEY = 'reportingToken';
-const REPORTING_ENDPOINT_KEY = 'reportingEndpoint';
 const REPORTING_CONSENT_KEY = 'reportingConsent';
 const REPORTING_LOG_KEY = 'activityLog';
 const REPORTING_DELETION_KEY = 'activityDeletion';
@@ -14,6 +13,17 @@ const SHARING_STOPPED = 'sharing-stopped';
 const UPLOAD_TIMEOUT_MS = 15000;
 const reportingControllers = new Set();
 let reportingStateQueue = Promise.resolve();
+
+const getDestination = () => {
+  const url = CaptionPiPReporting.normalizeEndpoint(CaptionPiPReporting.DESTINATION_URL);
+  if (new URL(url).hostname.endsWith('.invalid')) {
+    throw new Error('The reporting destination has not been configured.');
+  }
+  return url;
+};
+
+chrome.runtime?.onInstalled?.addListener(() =>
+  chrome.storage.local.remove('reportingEndpoint'));
 
 const enqueueReportingState = (task) => {
   const run = reportingStateQueue.then(task, task);
@@ -157,7 +167,6 @@ const buildReportingState = async () => {
   const [sessionStored, localStored] = await Promise.all([
     chrome.storage.session.get([REPORTING_SESSION_KEY, REPORTING_ERROR_KEY, REPORTING_TOKEN_KEY]),
     chrome.storage.local.get([
-      REPORTING_ENDPOINT_KEY,
       REPORTING_CONSENT_KEY,
       REPORTING_LOG_KEY,
       REPORTING_DELETION_KEY,
@@ -168,7 +177,7 @@ const buildReportingState = async () => {
   return {
     active: Boolean(session?.active),
     uploadError: sessionStored[REPORTING_ERROR_KEY] || '',
-    endpoint: localStored[REPORTING_ENDPOINT_KEY] || '',
+    endpoint: CaptionPiPReporting.DESTINATION_URL,
     consent: {
       current: consent?.version === CaptionPiPReporting.CONSENT_VERSION,
       agreedAt: consent?.agreedAt || '',
@@ -183,11 +192,11 @@ const startSharingSession = () => enqueueReportingState(async () => {
   const existing = await getReportingSession();
   if (existing?.active) throw new Error('Sharing is already on.');
 
-  const local = await chrome.storage.local.get([REPORTING_ENDPOINT_KEY, REPORTING_CONSENT_KEY]);
+  const local = await chrome.storage.local.get(REPORTING_CONSENT_KEY);
   if (local[REPORTING_CONSENT_KEY]?.version !== CaptionPiPReporting.CONSENT_VERSION) {
     throw new Error('Agree to the consent notice before starting sharing.');
   }
-  const endpoint = CaptionPiPReporting.normalizeEndpoint(local[REPORTING_ENDPOINT_KEY] || '');
+  const endpoint = getDestination();
   const origins = CaptionPiPReporting.requiredOrigins(endpoint);
   if (!chrome.permissions?.contains) throw new Error('Browser permission checks are unavailable.');
   const permitted = await chrome.permissions.contains({
@@ -239,14 +248,12 @@ const stopSharingSession = () => enqueueReportingState(async () => {
 
 const saveReportingSettings = (message) => enqueueReportingState(async () => {
   const session = await getReportingSession();
-  if (session?.active) throw new Error('Stop sharing before changing the endpoint or token.');
-  const endpoint = CaptionPiPReporting.normalizeEndpoint(message.endpoint);
-  await chrome.storage.local.set({ [REPORTING_ENDPOINT_KEY]: endpoint });
+  if (session?.active) throw new Error('Stop sharing before changing the token.');
   if (typeof message.token === 'string') {
     if (message.token) await chrome.storage.session.set({ [REPORTING_TOKEN_KEY]: message.token });
     else await chrome.storage.session.remove(REPORTING_TOKEN_KEY);
   }
-  return { endpoint };
+  return { saved: true };
 });
 
 const agreement = (message) => enqueueReportingState(async () => {
@@ -263,13 +270,14 @@ const agreement = (message) => enqueueReportingState(async () => {
 });
 
 const requestDeletion = async () => {
-  const local = await chrome.storage.local.get([REPORTING_ENDPOINT_KEY, REPORTING_LOG_KEY]);
+  const endpoint = getDestination();
+  const local = await chrome.storage.local.get(REPORTING_LOG_KEY);
   const log = Array.isArray(local[REPORTING_LOG_KEY]) ? local[REPORTING_LOG_KEY] : [];
   const eventIds = [...new Set(log
+    .filter((entry) => entry?.endpoint === endpoint)
     .map((entry) => entry?.event?.id)
     .filter((eventId) => typeof eventId === 'string' && eventId))];
   if (eventIds.length === 0) throw new Error('No sent events are recorded to delete.');
-  const endpoint = CaptionPiPReporting.normalizeEndpoint(local[REPORTING_ENDPOINT_KEY] || '');
 
   const session = await getReportingSession();
   const storedToken = await chrome.storage.session.get(REPORTING_TOKEN_KEY);

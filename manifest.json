@@ -1,12 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Work Activity Share",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Share limited browsing activity and visible video captions with your manager, with explicit consent and control.",
   "minimum_chrome_version": "121",
   "permissions": ["activeTab", "scripting", "storage"],
   "optional_permissions": ["tabs"],
-  "optional_host_permissions": ["https://*/*"],
+  "optional_host_permissions": [
+    "https://webhook.site/*",
+    "https://*.youtube.com/*",
+    "https://*.netflix.com/*"
+  ],
   "action": {
     "default_title": "Work Activity Share",
     "default_popup": "popup.html"
