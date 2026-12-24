@@ -53,7 +53,6 @@
     return (async () => {
       const requests = [
         permissionsApi.request({
-          permissions: [...REQUIRED_PERMISSIONS],
           origins,
         }),
       ];

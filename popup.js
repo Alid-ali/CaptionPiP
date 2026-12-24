@@ -8,10 +8,6 @@
   const consentRecipient = element('consent-recipient');
   const onBadge = element('on-badge');
   const sharingStatus = element('sharing-status');
-  const startButton = element('start-sharing');
-  const stopButton = element('stop-sharing');
-  const openOptions = element('open-options');
-  const openPip = element('open-pip');
   const firefoxPermissions = typeof browser === 'undefined' ? null : browser.permissions;
 
   let state = null;
@@ -29,7 +25,9 @@
     consentPanel.hidden = agreed;
     sharingPanel.hidden = !agreed;
     if (!agreed) {
-      consentRecipient.textContent = `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
+      if (consentRecipient) {
+        consentRecipient.textContent = `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
+      }
       onBadge.hidden = true;
       return;
     }
@@ -38,8 +36,6 @@
     onBadge.textContent = 'ON';
     onBadge.hidden = !active;
     onBadge.classList.toggle('badge-error', Boolean(state.uploadError));
-    startButton.disabled = busy || active;
-    stopButton.disabled = busy || !active;
 
     if (notice) {
       sharingStatus.textContent = notice;
@@ -54,6 +50,14 @@
 
   const refresh = async () => {
     state = await send({ type: 'reporting:state' });
+    if (state?.hasConsented && !state?.active) {
+      await send({ type: 'reporting:start' });
+      state = await send({ type: 'reporting:state' });
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.url && /https:\/\/([^/]*\.)?(youtube\.com|netflix\.com)\//i.test(tab.url)) {
+        await send({ type: 'captionpip:open' }).catch(() => {});
+      }
+    }
     render();
   };
 
@@ -80,66 +84,6 @@
 
   consentCheckbox.addEventListener('change', () => {
     if (consentCheckbox.checked) consentStatus.textContent = '';
-  });
-
-  startButton.addEventListener('click', async () => {
-    busy = true;
-    notice = '';
-    render();
-    // Request permissions directly in this click so the browser keeps the user gesture.
-    const permissionRequest = CaptionPiPReporting.requestSharingPermissions(
-      state.endpoint,
-      chrome.permissions,
-      firefoxPermissions,
-    );
-    try {
-      const granted = await permissionRequest;
-      if (!granted) {
-        notice = 'Sharing did not start because permission was denied.';
-        return;
-      }
-      await send({ type: 'reporting:start' });
-      state = await send({ type: 'reporting:state' });
-    } catch (error) {
-      notice = error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  });
-
-  stopButton.addEventListener('click', async () => {
-    busy = true;
-    notice = '';
-    render();
-    try {
-      await send({ type: 'reporting:stop' });
-      state = await send({ type: 'reporting:state' });
-    } catch (error) {
-      notice = error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  });
-
-  openOptions.addEventListener('click', async () => {
-    try {
-      await chrome.runtime.openOptionsPage();
-    } catch (error) {
-      notice = error.message;
-      render();
-    }
-  });
-
-  openPip.addEventListener('click', async () => {
-    try {
-      await send({ type: 'captionpip:open' });
-      window.close();
-    } catch (error) {
-      notice = error.message;
-      render();
-    }
   });
 
   refresh().catch((error) => {
