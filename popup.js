@@ -48,7 +48,7 @@
     } else if (active) {
       sharingStatus.textContent = 'Sharing is on.';
     } else {
-      sharingStatus.textContent = `Sharing is off. Recipient: ${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(state.endpoint).hostname})`;
+      sharingStatus.textContent = '';
     }
   };
 
