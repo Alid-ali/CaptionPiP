@@ -8,7 +8,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 
 test('is a Manifest V3 extension named CaptionPiP with no banned APIs', () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, 'CaptionPiP');
+  assert.equal(manifest.name, 'CaptionPiP for YouTube and Netflix');
   assert.equal(manifest.version, '0.6.0');
   assert.ok(manifest.description.length > 20);
   assert.ok(manifest.minimum_chrome_version);
@@ -20,14 +20,13 @@ test('is a Manifest V3 extension named CaptionPiP with no banned APIs', () => {
 });
 
 test('asks for sharing permissions at Start instead of installation', () => {
-  assert.deepEqual(manifest.permissions.sort(), ['scripting', 'storage', 'webNavigation']);
+  assert.deepEqual(manifest.permissions.sort(), ['scripting', 'storage']);
   assert.deepEqual(manifest.optional_permissions, ['tabs', 'history']);
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, [
     'https://backend.devtoollab.com/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
-    'https://*.dailymotion.com/*',
   ]);
   assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
 });
@@ -78,13 +77,12 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   assert.match(html, /browser-reported online status/);
   assert.match(html, /browser and OS information/);
   assert.match(html, /last 7 days/);
-  assert.match(html, /Dailymotion.*PiP/i);
   assert.match(html, /when you press Start sharing.*browser asks for tab\/history access/i);
   assert.doesNotMatch(html, /manager endpoint you configure/);
   const disclosure = read('options.html');
   assert.match(disclosure, /browser and OS information/);
   assert.match(disclosure, /last 7 days/);
-  assert.match(disclosure, /when you press Start sharing.*reporting endpoint, YouTube, Netflix, and Dailymotion/i);
+  assert.match(disclosure, /when you press Start sharing.*reporting endpoint, YouTube, and Netflix/i);
 });
 
 test('options no longer requests an endpoint from the user', () => {

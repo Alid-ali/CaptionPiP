@@ -13,7 +13,6 @@ test('uses a named, fixed destination and requests its origin', () => {
     'https://backend.devtoollab.com/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
-    'https://*.dailymotion.com/*',
   ]);
 });
 
@@ -42,7 +41,6 @@ test('builds the endpoint and video-site permission origins', () => {
     'https://manager.example/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
-    'https://*.dailymotion.com/*',
   ]);
 });
 
@@ -72,7 +70,6 @@ test('requests the configured endpoint and caption-site origins', async () => {
       'https://manager.example/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
-      'https://*.dailymotion.com/*',
     ],
     permissions: ['tabs', 'history'],
   }]);

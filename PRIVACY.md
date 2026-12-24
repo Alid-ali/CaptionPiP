@@ -6,7 +6,7 @@ Last updated: December 24, 2026
 
 Sharing is off until you explicitly agree and press **Start sharing**. While it is on, the extension records the active tab you visit: the page URL, page or video title, and a timestamp. Events include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. The online signal may not prove internet access. Caption text used to show subtitles in Picture-in-Picture stays in the browser and is not sent to the reporting endpoint.
 
-At Start, it sends browser and OS information (user agent, platform, and language) and up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days, including each entry's title, last visit time, and visit count. The browser requests tab/history access and access to the reporting endpoint, YouTube, Netflix, and Dailymotion when you press Start sharing. Dailymotion access is for PiP only; its history is not shared, and PiP subtitle text stays in the browser. Opening CaptionPiP can request video-site access separately. Your saved agreement remains in effect. Page durations measure elapsed time until navigation away, tab close, or Stop; elapsed time can include time a tab remains in the background.
+At Start, it sends browser and OS information (user agent, platform, and language) and up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days, including each entry's title, last visit time, and visit count. The browser requests tab/history access and access to the reporting endpoint, YouTube, and Netflix when you press Start sharing. Opening CaptionPiP can request video-site access separately. Your saved agreement remains in effect. Page durations measure elapsed time until navigation away, tab close, or Stop; elapsed time can include time a tab remains in the background.
 
 ## What is never shared
 
@@ -37,7 +37,7 @@ The fixed recipient is the Manager reporting inbox at `backend.devtoollab.com`. 
 
 ## Picture-in-Picture support
 
-CaptionPiP supports YouTube, Netflix, and Dailymotion video. It targets Dailymotion player frames when embedded on another site and uses browser-native PiP for Dailymotion. Some Dailymotion player configurations disable browser PiP, and some browser/player combinations do not expose caption tracks.
+CaptionPiP supports YouTube and Netflix video when the player and browser allow Picture-in-Picture.
 
 ## Secrets
 

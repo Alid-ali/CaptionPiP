@@ -304,7 +304,7 @@ const startSharingSession = () => enqueueReportingState(async () => {
     origins,
   });
   if (!permitted) {
-    throw new Error('Grant tab/history access, reporting endpoint access, and YouTube/Netflix/Dailymotion access before starting sharing.');
+    throw new Error('Grant tab/history access, reporting endpoint access, and YouTube/Netflix access before starting sharing.');
   }
 
   const storedToken = await chrome.storage.session.get(REPORTING_TOKEN_KEY);
@@ -604,33 +604,10 @@ chrome.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-const getCaptionPiPTarget = async (tabId) => {
-  const frames = await chrome.webNavigation?.getAllFrames?.({ tabId });
-  const frameIds = (frames || [])
-    .filter((frame) => {
-      try {
-        const host = new URL(frame.url).hostname;
-        return host === 'dailymotion.com' || host.endsWith('.dailymotion.com');
-      } catch {
-        return false;
-      }
-    })
-    .map((frame) => frame.frameId);
-  if (!frameIds.length) return { tabId };
-
-  const videos = await chrome.scripting.executeScript({
-    target: { tabId, frameIds },
-    func: () => Boolean(document.querySelector('video')),
-  });
-  const frame = videos?.find((result) => result.result);
-  if (!frame) throw new Error('No Dailymotion video found in the active tab.');
-  return { tabId, frameIds: [frame.frameId] };
-};
-
 const launchCaptionPiP = async (tab) => {
   if (!tab?.id) throw new Error('No active tab found.');
   try {
-    const target = await getCaptionPiPTarget(tab.id);
+    const target = { tabId: tab.id };
     await chrome.scripting.executeScript({
       target,
       files: ['settings.js', 'media-controls.js', 'pip.js'],

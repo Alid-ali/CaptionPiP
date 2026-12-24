@@ -11,7 +11,7 @@ Sharing is off by default. It requires fresh explicit consent and a manual **Sta
 3. Click the **CaptionPiP** toolbar button to open the popup.
 4. On first use, read the consent summary (what is shared, who receives it, the receiver's retention policy, and what is never shared). Tick the agreement box and select **Agree and continue**.
 5. In **Settings & sent log**, optionally enter a short-lived bearer token if the receiver requires one, then select **Save token**. The token stays in session storage and is cleared when the browser session ends or you save a blank token.
-6. Return to the popup and select **Start sharing**. The browser requests tab/history access and access to the reporting endpoint, YouTube, Netflix, and Dailymotion. Dailymotion access is for PiP only; its history and captions are not shared. Opening CaptionPiP can request video-site access separately. Your saved consent remains in effect.
+6. Return to the popup and select **Start sharing**. The browser requests tab/history access and access to the reporting endpoint, YouTube, and Netflix. Opening CaptionPiP can request video-site access separately. Your saved consent remains in effect.
 7. The toolbar badge and popup show **ON** while sharing is active. Select **Stop sharing** at any time.
 
 ### Manager endpoint contract
@@ -91,7 +91,7 @@ The fixed destination URL is included in extension code and is readable by anyon
 
 ## CaptionPiP controls
 
-The toolbar popup includes **Open CaptionPiP**, and `Alt+P` opens it directly. CaptionPiP floats YouTube, Netflix, or Dailymotion video in Picture-in-Picture with captions when the player exposes them. It includes size, color, background, position, opacity, volume boost (100–300%), playback speed, screenshot, seek, skip controls, and keyboard shortcuts. Native PiP is used when full document PiP is unavailable. Dailymotion's own sticky mini-player is controlled by its publisher's Player configuration; this extension cannot change those site settings. See the in-PiP settings panels for controls.
+The toolbar popup includes **Open CaptionPiP**, and `Alt+P` opens it directly. This extension floats YouTube and Netflix video in Picture-in-Picture with captions when the player exposes them. It includes size, color, background, position, opacity, volume boost (100–300%), playback speed, screenshot, seek, skip controls, and keyboard shortcuts. Native PiP is used when full document PiP is unavailable. See the in-PiP settings panels for controls.
 
 ## Development checks
 

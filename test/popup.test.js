@@ -187,7 +187,6 @@ test('popup Start starts sharing, shows ON, and Stop turns sharing off', async (
       'https://backend.devtoollab.com/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
-      'https://*.dailymotion.com/*',
     ],
   }]);
   assert.deepEqual(popup.permissionOrder, ['permission', 'start']);
@@ -270,7 +269,6 @@ test('popup opens CaptionPiP and closes after success', async () => {
     origins: [
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
-      'https://*.dailymotion.com/*',
     ],
   }]);
   assert.deepEqual(popup.permissionOrder, ['permission', 'open-pip']);
@@ -278,7 +276,7 @@ test('popup opens CaptionPiP and closes after success', async () => {
   assert.equal(popup.closed, 1);
 });
 
-test('denied Dailymotion PiP permission does not open the player', async () => {
+test('denied video-site permission does not open the player', async () => {
   const popup = await createPopup({
     permissionsGranted: false,
     initial: {

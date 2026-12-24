@@ -119,9 +119,6 @@ const createBackground = async (options = {}) => {
         return [];
       },
     },
-    webNavigation: {
-      getAllFrames: async () => options.webNavigationFrames || [],
-    },
     storage: {
       local: createStorage(localData),
       session: createStorage(sessionData),
@@ -267,27 +264,6 @@ test('opens CaptionPiP from the popup for the active tab', async () => {
   assert.equal(background.scriptCalls[2].args[0].settings.size, 8);
 });
 
-test('opens a Dailymotion player inside its cross-origin frame', async () => {
-  const background = await createBackground({
-    activeTabs: [{ id: 42, active: true, url: 'https://publisher.example/article' }],
-    webNavigationFrames: [
-      { frameId: 0, url: 'https://publisher.example/article' },
-      { frameId: 7, url: 'https://geo.dailymotion.com/player/abc.html?video=xyz' },
-    ],
-    onExecuteScript: (details) => typeof details.func === 'function'
-      ? [{ frameId: 7, result: true }]
-      : [],
-  });
-
-  await background.send({ type: 'captionpip:open' });
-
-  assert.deepEqual(plain(background.scriptCalls.slice(1).map(({ target }) => target)), [
-    { tabId: 42, frameIds: [7] },
-    { tabId: 42, frameIds: [7] },
-    { tabId: 42, frameIds: [7] },
-  ]);
-});
-
 test('forwards CaptionPiP storage errors to the page payload', async () => {
   const background = await createBackground({
     activeTabs: [{ id: 42, active: true }],
@@ -388,7 +364,6 @@ test('does not start when required browser permissions were denied', async () =>
       'https://backend.devtoollab.com/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
-      'https://*.dailymotion.com/*',
     ],
   }]);
 });

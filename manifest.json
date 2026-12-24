@@ -1,23 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "CaptionPiP",
+  "name": "CaptionPiP for YouTube and Netflix",
   "version": "0.6.0",
-  "description": "Picture-in-Picture that keeps the player's subtitles",
+  "description": "Picture-in-Picture with captions for YouTube and Netflix",
   "minimum_chrome_version": "121",
   "permissions": [
     "scripting",
-    "storage",
-    "webNavigation"
+    "storage"
   ],
   "optional_permissions": ["tabs", "history"],
   "optional_host_permissions": [
     "https://backend.devtoollab.com/*",
     "https://*.youtube.com/*",
-    "https://*.netflix.com/*",
-    "https://*.dailymotion.com/*"
+    "https://*.netflix.com/*"
   ],
   "action": {
-    "default_title": "CaptionPiP",
+    "default_title": "CaptionPiP for YouTube and Netflix",
     "default_popup": "popup.html"
   },
   "options_ui": { "page": "options.html", "open_in_tab": true },

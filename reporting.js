@@ -15,7 +15,6 @@
   const PIP_ORIGINS = Object.freeze([
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
-    'https://*.dailymotion.com/*',
   ]);
 
   const normalizeEndpoint = (value) => {

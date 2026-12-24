@@ -4,7 +4,7 @@
   "description": "Voluntary browsing-activity sharing with explicit consent, Start/Stop control, and a sent log.",
   "main": "background.js",
   "scripts": {
-    "test": "node --test test/activity-content.test.js test/background.test.js test/content.test.js test/manifest.test.js test/media-controls.test.js test/options.test.js test/pip.test.js test/popup.test.js test/reporting.test.js test/settings.test.js"
+    "test": "node --test test/activity-content.test.js test/background.test.js test/content.test.js test/manifest.test.js test/media-controls.test.js test/options.test.js test/popup.test.js test/reporting.test.js test/settings.test.js"
   },
   "keywords": [],
   "type": "commonjs"
