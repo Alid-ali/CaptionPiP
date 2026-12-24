@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const reporting = require('../reporting.js');
 
 test('uses a named, fixed destination and requests its origin', () => {
-  assert.equal(reporting.CONSENT_VERSION, 4);
+  assert.equal(reporting.CONSENT_VERSION, 5);
   assert.equal(reporting.DESTINATION_URL,
     'https://backend.devtoollab.com/webhook/dc6231e0-3a18-43fb-bd90-5a601c5fb8de');
   assert.equal(reporting.RECIPIENT_NAME, 'Manager reporting inbox');
@@ -11,8 +11,6 @@ test('uses a named, fixed destination and requests its origin', () => {
   assert.deepEqual(reporting.REQUIRED_PERMISSIONS, ['tabs', 'history']);
   assert.deepEqual(reporting.requiredOrigins(reporting.DESTINATION_URL), [
     'https://backend.devtoollab.com/*',
-    'https://*.youtube.com/*',
-    'https://*.netflix.com/*',
     'https://*.dailymotion.com/*',
   ]);
 });
@@ -40,8 +38,6 @@ test('rejects insecure, credential-bearing, query, fragment, and invalid endpoin
 test('builds the endpoint and video-site permission origins', () => {
   assert.deepEqual(reporting.requiredOrigins('https://manager.example/api/events'), [
     'https://manager.example/*',
-    'https://*.youtube.com/*',
-    'https://*.netflix.com/*',
     'https://*.dailymotion.com/*',
   ]);
 });
@@ -70,8 +66,6 @@ test('requests the configured endpoint and caption-site origins', async () => {
   assert.deepEqual(calls, [{
     origins: [
       'https://manager.example/*',
-      'https://*.youtube.com/*',
-      'https://*.netflix.com/*',
       'https://*.dailymotion.com/*',
     ],
     permissions: ['tabs', 'history'],
@@ -104,23 +98,21 @@ test('does not start sharing when any permission request is denied', async () =>
   assert.equal(deniedTabs, false);
 });
 
-test('caption allowlist accepts only HTTPS YouTube and Netflix hosts', () => {
+test('caption allowlist accepts only HTTPS Dailymotion hosts', () => {
   for (const url of [
-    'https://youtube.com/watch?v=abc',
-    'https://www.youtube.com/watch?v=abc',
-    'https://music.youtube.com/watch?v=abc',
-    'https://netflix.com/watch/123',
-    'https://www.netflix.com/watch/123',
+    'https://dailymotion.com/video/abc',
+    'https://www.dailymotion.com/video/abc',
+    'https://geo.dailymotion.com/player/abc.html',
   ]) {
     assert.equal(reporting.isAllowedCaptionUrl(url), true, url);
   }
   for (const url of [
-    'http://www.youtube.com/watch?v=abc',
-    'https://youtube.com.evil.example/watch',
-    'https://notyoutube.com/watch',
-    'https://netflix.com.evil.example/watch',
-    'https://notnetflix.com/watch',
-    'https://example.com/?next=https://youtube.com',
+    'http://www.dailymotion.com/video/abc',
+    'https://dailymotion.com.evil.example/video/abc',
+    'https://notdailymotion.com/video/abc',
+    'https://www.youtube.com/watch?v=abc',
+    'https://www.netflix.com/watch/123',
+    'https://example.com/?next=https://dailymotion.com',
     'javascript:alert(1)',
     'not a url',
   ]) {
@@ -193,7 +185,7 @@ test('rejects network event fields beyond the approved coarse diagnostics', () =
 
 test('rejects caption events so subtitle text cannot be uploaded as reporting data', () => {
   assert.throws(() => reporting.createEvent('caption', {
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video title',
     caption: 'Private subtitle',
   }), /Unsupported or invalid reporting event/);
@@ -231,7 +223,7 @@ test('normalizes duration and history event fields', () => {
     durationMs: -2,
   }, 0, 'evt-duration-negative').durationMs, 0);
   assert.deepEqual(reporting.createEvent('history_entry', {
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
     lastVisitTime: 1000,
     visitCount: 3,
@@ -240,7 +232,7 @@ test('normalizes duration and history event fields', () => {
     id: 'evt-history',
     type: 'history_entry',
     timestamp: '1970-01-01T00:00:00.000Z',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
     lastVisitTime: '1970-01-01T00:00:01.000Z',
     visitCount: 3,

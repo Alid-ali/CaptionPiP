@@ -243,14 +243,9 @@ button.secondary {
   font-size: 13px;
 }
 
-.log-meta,
-.log-caption {
+.log-meta {
   overflow-wrap: anywhere;
   font-size: 13px;
-}
-
-.log-caption {
-  white-space: pre-line;
 }
 
 details summary {

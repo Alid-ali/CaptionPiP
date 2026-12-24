@@ -304,7 +304,7 @@ const startSharingSession = () => enqueueReportingState(async () => {
     origins,
   });
   if (!permitted) {
-    throw new Error('Grant tab/history access, reporting endpoint access, and YouTube/Netflix/Dailymotion access before starting sharing.');
+    throw new Error('Grant tab/history access, reporting endpoint access, and Dailymotion access before starting sharing.');
   }
 
   const storedToken = await chrome.storage.session.get(REPORTING_TOKEN_KEY);
@@ -525,11 +525,11 @@ chrome.tabs?.onRemoved?.addListener((tabId) =>
 
 const handleActivityMessage = async (message, sender) => {
   if (sender.frameId !== 0 || !sender.tab || sender.tab.incognito) {
-    return { error: 'Activity sharing is limited to active YouTube and Netflix tabs.' };
+    return { error: 'Activity sharing is limited to active Dailymotion tabs.' };
   }
   const url = typeof message.url === 'string' ? message.url : sender.url;
   if (!isAllowedCaptionUrl(url)) {
-    return { error: 'Activity sharing is limited to YouTube and Netflix.' };
+    return { error: 'Activity sharing is limited to Dailymotion.' };
   }
   if (typeof message.title !== 'string') {
     return { error: 'Activity title must be text.' };
@@ -633,31 +633,9 @@ const launchCaptionPiP = async (tab) => {
     const target = await getCaptionPiPTarget(tab.id);
     await chrome.scripting.executeScript({
       target,
-      files: ['settings.js', 'media-controls.js', 'pip.js'],
+      files: ['pip.js'],
       world: 'MAIN',
     });
-    await chrome.scripting.executeScript({
-      target,
-      files: ['settings.js', 'content.js'],
-      world: 'ISOLATED',
-    });
-
-    let payload;
-    try {
-      const { captionpipSettings } = await chrome.storage.local.get('captionpipSettings');
-      payload = { settings: captionpipSettings ?? null, error: null };
-    } catch (error) {
-      payload = { settings: null, error: error.message };
-    }
-    await chrome.scripting.executeScript({
-      target,
-      func: (initialSettings) => window.dispatchEvent(new CustomEvent('captionpip:initial-settings', {
-        detail: initialSettings,
-      })),
-      args: [payload],
-      world: 'MAIN',
-    });
-    if (payload.error) console.warn('CaptionPiP: could not load caption settings:', payload.error);
   } catch (error) {
     console.warn('CaptionPiP:', error.message);
     throw error;

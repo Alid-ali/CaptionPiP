@@ -3,12 +3,11 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else api.install(root, root.CaptionPiPReporting, root.chrome);
 })(globalThis, () => {
-  const NAVIGATION_EVENTS = ['yt-navigate-finish', 'yt-page-data-updated', 'popstate'];
+  const NAVIGATION_EVENTS = ['popstate'];
 
   const getSite = (hostname) => {
     const host = String(hostname || '').toLowerCase();
-    if (host === 'youtube.com' || host.endsWith('.youtube.com')) return 'youtube';
-    if (host === 'netflix.com' || host.endsWith('.netflix.com')) return 'netflix';
+    if (host === 'dailymotion.com' || host.endsWith('.dailymotion.com')) return 'dailymotion';
     return null;
   };
 

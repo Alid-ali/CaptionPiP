@@ -185,8 +185,6 @@ test('popup Start starts sharing, shows ON, and Stop turns sharing off', async (
     permissions: ['tabs', 'history'],
     origins: [
       'https://backend.devtoollab.com/*',
-      'https://*.youtube.com/*',
-      'https://*.netflix.com/*',
       'https://*.dailymotion.com/*',
     ],
   }]);
@@ -268,8 +266,6 @@ test('popup opens CaptionPiP and closes after success', async () => {
   await flush();
   assert.deepEqual(popup.permissionCalls, [{
     origins: [
-      'https://*.youtube.com/*',
-      'https://*.netflix.com/*',
       'https://*.dailymotion.com/*',
     ],
   }]);

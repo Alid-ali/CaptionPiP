@@ -23,8 +23,8 @@ const createEventTarget = () => {
 };
 
 const createHarness = ({
-  hostname = 'www.youtube.com',
-  href = 'https://www.youtube.com/watch?v=first',
+  hostname = 'www.dailymotion.com',
+  href = 'https://www.dailymotion.com/video/first',
   title = 'First video',
 } = {}) => {
   const windowTarget = createEventTarget();
@@ -100,9 +100,9 @@ const createHarness = ({
     navigate: (nextHref, nextTitle) => {
       location.href = nextHref;
       if (nextTitle !== undefined) doc.title = nextTitle;
-      view.dispatch('yt-navigate-finish');
-      documentTarget.dispatch('yt-navigate-finish');
-      windowTarget.dispatch('yt-navigate-finish');
+      view.dispatch('popstate');
+      documentTarget.dispatch('popstate');
+      windowTarget.dispatch('popstate');
     },
     flushFrames: () => {
       const pending = [...frames.entries()];
@@ -116,12 +116,12 @@ const createHarness = ({
   };
 };
 
-test('identifies only YouTube and Netflix as activity sites', () => {
-  assert.equal(getSite('youtube.com'), 'youtube');
-  assert.equal(getSite('www.youtube.com'), 'youtube');
-  assert.equal(getSite('www.netflix.com'), 'netflix');
-  assert.equal(getSite('youtube.com.evil.example'), null);
-  assert.equal(getSite('notnetflix.com'), null);
+test('identifies only Dailymotion as an activity site', () => {
+  assert.equal(getSite('dailymotion.com'), 'dailymotion');
+  assert.equal(getSite('www.dailymotion.com'), 'dailymotion');
+  assert.equal(getSite('geo.dailymotion.com'), 'dailymotion');
+  assert.equal(getSite('dailymotion.com.evil.example'), null);
+  assert.equal(getSite('notdailymotion.com'), null);
 });
 
 test('reports page details once and ignores subtitle mutations', () => {
@@ -129,7 +129,7 @@ test('reports page details once and ignores subtitle mutations', () => {
   harness.controller.enable();
   assert.deepEqual(harness.sent, [{
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=first',
+    url: 'https://www.dailymotion.com/video/first',
     title: 'First video',
   }]);
 
@@ -143,16 +143,16 @@ test('reports page details once and ignores subtitle mutations', () => {
   assert.equal(harness.sent.length, 1);
 });
 
-test('handles YouTube in-page navigation without transmitting subtitle text', () => {
+test('handles Dailymotion in-page navigation without transmitting subtitle text', () => {
   const harness = createHarness();
   harness.controller.enable();
   assert.equal(harness.sent.length, 1);
 
-  harness.navigate('https://www.youtube.com/watch?v=second', 'Second video');
+  harness.navigate('https://www.dailymotion.com/video/second', 'Second video');
   harness.flushFrames();
   assert.deepEqual(harness.sent.at(-1), {
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=second',
+    url: 'https://www.dailymotion.com/video/second',
     title: 'Second video',
   });
   assert.equal(harness.sent.length, 2);
@@ -166,7 +166,7 @@ test('reports title changes without transmitting subtitle text', () => {
   harness.flushFrames();
   assert.deepEqual(harness.sent.at(-1), {
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=first',
+    url: 'https://www.dailymotion.com/video/first',
     title: 'First video — updated title',
   });
   assert.equal(harness.sent.length, 2);
@@ -176,17 +176,17 @@ test('reports title changes without transmitting subtitle text', () => {
   assert.equal(harness.sent.length, 2);
 });
 
-test('reports Netflix page activity without reporting captions', () => {
+test('reports Dailymotion player-frame activity without reporting captions', () => {
   const harness = createHarness({
-    hostname: 'www.netflix.com',
-    href: 'https://www.netflix.com/watch/123',
-    title: 'Netflix title',
+    hostname: 'geo.dailymotion.com',
+    href: 'https://geo.dailymotion.com/player/abc.html?video=123',
+    title: 'Dailymotion title',
   });
   harness.controller.enable();
   assert.deepEqual(harness.sent, [{
     type: 'activity:page',
-    url: 'https://www.netflix.com/watch/123',
-    title: 'Netflix title',
+    url: 'https://geo.dailymotion.com/player/abc.html?video=123',
+    title: 'Dailymotion title',
   }]);
 });
 
@@ -211,10 +211,10 @@ test('stops observing immediately on disable and resumes on enable', () => {
   harness.messageListener()({ type: 'activity:disable' });
   assert.equal(harness.controller.isEnabled(), false);
   assert.equal(observer.disconnected, true);
-  assert.equal(harness.windowTarget.count('yt-navigate-finish'), 0);
-  assert.equal(harness.documentTarget.count('yt-navigate-finish'), 0);
+  assert.equal(harness.windowTarget.count('popstate'), 0);
+  assert.equal(harness.documentTarget.count('popstate'), 0);
 
-  harness.navigate('https://www.youtube.com/watch?v=third', 'Third video');
+  harness.navigate('https://www.dailymotion.com/video/third', 'Third video');
   harness.flushFrames();
   assert.equal(harness.sent.length, 1);
 
@@ -222,7 +222,7 @@ test('stops observing immediately on disable and resumes on enable', () => {
   assert.equal(harness.controller.isEnabled(), true);
   assert.deepEqual(harness.sent.at(-1), {
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=third',
+    url: 'https://www.dailymotion.com/video/third',
     title: 'Third video',
   });
 });

@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 const reporting = require('../reporting.js');
-const { install } = require('../content.js');
 const { install: installActivity } = require('../activity-content.js');
 
 const flush = async (turns = 3) => {
@@ -17,7 +16,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const extensionSender = { url: 'chrome-extension://test/popup.html', frameId: 0 };
 const optionsSender = { url: 'chrome-extension://test/options.html', frameId: 0 };
 const contentSender = (overrides = {}) => ({
-  url: 'https://www.youtube.com/watch?v=abc',
+  url: 'https://www.dailymotion.com/video/abc',
   frameId: 0,
   tab: { id: 7, incognito: false },
   ...overrides,
@@ -46,14 +45,9 @@ const createBackground = async (options = {}) => {
     active: options.activeTabs || [],
     byId: new Map(options.tabsById || []),
   };
-  const failLocalGetKeys = new Set(options.failLocalGetKeys || []);
-
   const createStorage = (data) => ({
     get: async (keys) => {
-      if (typeof keys === 'string') {
-        if (failLocalGetKeys.has(keys)) throw new Error('storage unavailable');
-        return Object.hasOwn(data, keys) ? { [keys]: data[keys] } : {};
-      }
+      if (typeof keys === 'string') return Object.hasOwn(data, keys) ? { [keys]: data[keys] } : {};
       if (Array.isArray(keys)) {
         const result = {};
         for (const key of keys) if (Object.hasOwn(data, key)) result[key] = data[key];
@@ -242,29 +236,18 @@ test('rejects an unconfigured fixed destination before starting', async () => {
   assert.equal(background.sessionData.captionpipReporting, undefined);
 });
 
-test('opens CaptionPiP from the popup for the active tab', async () => {
-  const activeTab = { id: 42, active: true, url: 'https://www.youtube.com/watch?v=abc', title: 'Video' };
-  const background = await createBackground({
-    activeTabs: [activeTab],
-    local: { captionpipSettings: { size: 8, color: '#ffff00', background: '#000000', position: 'top' } },
-  });
+test('opens Dailymotion PiP from the popup for the active tab', async () => {
+  const activeTab = { id: 42, active: true, url: 'https://www.dailymotion.com/video/abc', title: 'Video' };
+  const background = await createBackground({ activeTabs: [activeTab] });
 
   const response = await background.send({ type: 'captionpip:open' });
   assert.deepEqual(plain(response), { opened: true });
-  assert.equal(background.scriptCalls.length, 3);
+  assert.equal(background.scriptCalls.length, 1);
   assert.deepEqual(background.scriptCalls[0], {
     target: { tabId: 42 },
-    files: ['settings.js', 'media-controls.js', 'pip.js'],
+    files: ['pip.js'],
     world: 'MAIN',
   });
-  assert.deepEqual(background.scriptCalls[1], {
-    target: { tabId: 42 },
-    files: ['settings.js', 'content.js'],
-    world: 'ISOLATED',
-  });
-  assert.equal(typeof background.scriptCalls[2].func, 'function');
-  assert.equal(background.scriptCalls[2].args[0].error, null);
-  assert.equal(background.scriptCalls[2].args[0].settings.size, 8);
 });
 
 test('opens a Dailymotion player inside its cross-origin frame', async () => {
@@ -281,35 +264,27 @@ test('opens a Dailymotion player inside its cross-origin frame', async () => {
 
   await background.send({ type: 'captionpip:open' });
 
-  assert.deepEqual(plain(background.scriptCalls.slice(1).map(({ target }) => target)), [
-    { tabId: 42, frameIds: [7] },
-    { tabId: 42, frameIds: [7] },
-    { tabId: 42, frameIds: [7] },
-  ]);
-});
-
-test('forwards CaptionPiP storage errors to the page payload', async () => {
-  const background = await createBackground({
-    activeTabs: [{ id: 42, active: true }],
-    failLocalGetKeys: ['captionpipSettings'],
+  assert.equal(background.scriptCalls.length, 2);
+  assert.deepEqual(plain(background.scriptCalls[0].target), {
+    tabId: 42,
+    frameIds: [7],
   });
-  const response = await background.send({ type: 'captionpip:open' });
-  assert.equal(response.opened, true);
-  assert.deepEqual(plain(background.scriptCalls[2].args), [{
-    settings: null,
-    error: 'storage unavailable',
-  }]);
+  assert.deepEqual(plain(background.scriptCalls[1]), {
+    target: { tabId: 42, frameIds: [7] },
+    files: ['pip.js'],
+    world: 'MAIN',
+  });
 });
 
 test('opens CaptionPiP from the Alt+P command', async () => {
   const background = await createBackground();
-  const tab = { id: 43, url: 'https://www.netflix.com/watch/1', title: 'Show' };
+  const tab = { id: 43, url: 'https://www.dailymotion.com/video/1', title: 'Video' };
   await background.listeners.command('open-captionpip', tab);
   await flush();
   assert.equal(background.scriptCalls[0].target.tabId, 43);
   await background.listeners.command('something-else', tab);
   await flush();
-  assert.equal(background.scriptCalls.length, 3);
+  assert.equal(background.scriptCalls.length, 1);
 });
 
 test('restores the ON badge for an active sharing session after a worker restart', async () => {
@@ -345,7 +320,7 @@ test('does not upload before consent and Start, and never activates without perm
   await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
   const content = await background.send({
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
   }, contentSender());
   assert.equal(content.sent, false);
@@ -386,14 +361,12 @@ test('does not start when required browser permissions were denied', async () =>
     permissions: ['tabs', 'history'],
     origins: [
       'https://backend.devtoollab.com/*',
-      'https://*.youtube.com/*',
-      'https://*.netflix.com/*',
       'https://*.dailymotion.com/*',
     ],
   }]);
 });
 
-test('Start sends browser info and only recent allowlisted YouTube and Netflix history', async () => {
+test('Start sends browser info and only recent allowlisted Dailymotion history', async () => {
   const now = Date.now();
   const background = await createBackground({
     local: consentedLocal(),
@@ -402,40 +375,34 @@ test('Start sends browser info and only recent allowlisted YouTube and Netflix h
       platform: 'Example OS',
       language: 'en-US',
     },
-    historySearch: async ({ text }) => text === 'youtube.com'
+    historySearch: async ({ text }) => text === 'dailymotion.com'
       ? [
         {
-          url: 'https://www.youtube.com/watch?v=abc',
+          url: 'https://www.dailymotion.com/video/abc',
           title: 'Video',
           lastVisitTime: now - 60_000,
           visitCount: 4,
         },
         {
-          url: 'https://youtube.com.evil.example/watch?v=bad',
-          title: 'Not YouTube',
+          url: 'https://dailymotion.com.evil.example/video/bad',
+          title: 'Not Dailymotion',
           lastVisitTime: now - 30_000,
           visitCount: 1,
         },
         {
-          url: 'https://www.youtube.com/watch?v=old',
+          url: 'https://www.dailymotion.com/video/old',
           title: 'Outside lookback',
           lastVisitTime: now - 8 * 24 * 60 * 60 * 1000,
           visitCount: 1,
         },
       ]
-      : [{
-        url: 'https://www.netflix.com/watch/123',
-        title: 'Series',
-        lastVisitTime: now - 120_000,
-        visitCount: 2,
-      }],
+      : [],
   });
 
   const result = await background.send({ type: 'reporting:start' });
   assert.equal(result.active, true);
   assert.deepEqual(background.historySearchCalls.map(({ text, maxResults }) => [text, maxResults]), [
-    ['youtube.com', 200],
-    ['netflix.com', 200],
+    ['dailymotion.com', 200],
   ]);
   assert.ok(background.historySearchCalls.every(({ startTime }) =>
     startTime >= now - 7 * 24 * 60 * 60 * 1000 &&
@@ -445,13 +412,11 @@ test('Start sends browser info and only recent allowlisted YouTube and Netflix h
   assert.deepEqual(events.map(({ type }) => type), [
     'browser_info',
     'history_entry',
-    'history_entry',
   ]);
   assert.equal(events[0].url, 'about:session');
   assert.equal(events[0].userAgent, 'Browser/1');
   assert.deepEqual(events.slice(1).map(({ url }) => url), [
-    'https://www.youtube.com/watch?v=abc',
-    'https://www.netflix.com/watch/123',
+    'https://www.dailymotion.com/video/abc',
   ]);
   assert.equal(events[1].visitCount, 4);
 });
@@ -623,7 +588,7 @@ test('attaches only browser-reported coarse diagnostics, never content-message n
 
   const response = await background.send({
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
     network: { online: true, effectiveType: '4g', ipAddress: '203.0.113.1' },
     location: { latitude: 12.34, longitude: 56.78 },
@@ -724,7 +689,7 @@ test('does not forward caption activity messages to the reporting endpoint', asy
 
   const handled = background.listeners.message({
     type: 'activity:caption',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video title',
     caption: 'Private subtitle',
   }, contentSender(), () => {});
@@ -733,12 +698,12 @@ test('does not forward caption activity messages to the reporting endpoint', asy
   assert.equal(background.fetchCalls.length, uploadsAtStart);
 });
 
-test('handles YouTube in-page navigation without transmitting subtitle text', async () => {
+test('handles Dailymotion in-page navigation without transmitting subtitle text', async () => {
   const firstTab = {
     id: 7,
     active: true,
     incognito: false,
-    url: 'https://www.youtube.com/watch?v=first',
+    url: 'https://www.dailymotion.com/video/first',
     title: 'First video',
   };
   const background = await createBackground({
@@ -749,7 +714,7 @@ test('handles YouTube in-page navigation without transmitting subtitle text', as
   });
   await background.send({ type: 'reporting:start' });
   assert.equal(background.fetchCalls.length, 1);
-  assert.equal(fetchBody(background.fetchCalls[0]).url, 'https://www.youtube.com/watch?v=first');
+  assert.equal(fetchBody(background.fetchCalls[0]).url, 'https://www.dailymotion.com/video/first');
   assert.deepEqual(background.scriptCalls.at(-1), {
     target: { tabId: 7 },
     files: ['reporting.js', 'activity-content.js'],
@@ -757,27 +722,27 @@ test('handles YouTube in-page navigation without transmitting subtitle text', as
 
   const secondTab = {
     ...firstTab,
-    url: 'https://www.youtube.com/watch?v=second',
+    url: 'https://www.dailymotion.com/video/second',
     title: 'Second video',
   };
   await background.listeners.tabUpdated(7, {
-    url: 'https://www.youtube.com/watch?v=second',
+    url: 'https://www.dailymotion.com/video/second',
     title: 'Second video',
   }, secondTab);
   const captionHandled = background.listeners.message({
     type: 'activity:caption',
-    url: 'https://www.youtube.com/watch?v=second',
+    url: 'https://www.dailymotion.com/video/second',
     title: 'Second video',
     caption: 'New video caption',
   }, contentSender({
-    url: 'https://www.youtube.com/watch?v=second',
+    url: 'https://www.dailymotion.com/video/second',
     tab: { id: 7, incognito: false },
   }), () => {});
   assert.equal(captionHandled, false);
   const urls = background.fetchCalls.map((call) => fetchBody(call).url);
   assert.deepEqual(urls, [
-    'https://www.youtube.com/watch?v=first',
-    'https://www.youtube.com/watch?v=second',
+    'https://www.dailymotion.com/video/first',
+    'https://www.dailymotion.com/video/second',
   ]);
   assert.ok(background.fetchCalls.every(([endpoint, init]) =>
     JSON.parse(init.body).type !== 'caption'));
@@ -790,24 +755,24 @@ test('stop aborts in-flight uploads, discards unsent data, and clears the badge 
     init.signal.addEventListener('abort', () => reject(init.signal.reason));
     rejectUpload();
   });
-  const youtubeTab = {
+  const dailymotionTab = {
     id: 7,
     active: true,
     incognito: false,
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
   };
   const background = await createBackground({
     local: consentedLocal(),
     activeTabs: [],
-    allTabs: [youtubeTab],
-    tabsById: [[7, youtubeTab]],
+    allTabs: [dailymotionTab],
+    tabsById: [[7, dailymotionTab]],
     fetch: fetchImplementation,
   });
   await background.send({ type: 'reporting:start' });
   const upload = background.send({
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
   }, contentSender());
   await uploadStarted;
@@ -826,10 +791,10 @@ test('stop aborts in-flight uploads, discards unsent data, and clears the badge 
   assert.ok(background.tabMessages.some((entry) =>
     entry.tabId === 7 && entry.message.type === 'activity:disable'));
 
-  await background.listeners.tabUpdated(7, { status: 'complete' }, youtubeTab);
+  await background.listeners.tabUpdated(7, { status: 'complete' }, dailymotionTab);
   const afterStop = await background.send({
     type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video',
   }, contentSender());
   assert.equal(afterStop.sent, false);
@@ -1050,28 +1015,6 @@ test('clears the local sent log and deletion record without touching the endpoin
   assert.equal(background.localData.activityLog, undefined);
   assert.equal(background.localData.activityDeletion, undefined);
   assert.equal(background.fetchCalls.length, 0);
-});
-
-test('existing PiP content scripts still relay only settings messages', async () => {
-  const posted = [];
-  const messageHandlers = [];
-  const window = {
-    addEventListener: (type, handler) => { if (type === 'message') messageHandlers.push(handler); },
-    postMessage: (message) => posted.push(message),
-  };
-  install(window, { storage: { local: {} } }, {
-    loadSettings: async () => ({ size: 6 }),
-    saveSettings: async () => {},
-  });
-  await messageHandlers[0]({
-    source: window,
-    data: { type: 'captionpip:settings-request', nonce: 'n1' },
-  });
-  assert.deepEqual(posted, [{
-    type: 'captionpip:settings',
-    nonce: 'n1',
-    settings: { size: 6 },
-  }]);
 });
 
 test('activity content installer ignores unsupported hosts', () => {

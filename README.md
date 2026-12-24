@@ -1,6 +1,6 @@
-# CaptionPiP
+# CaptionPiP for Dailymotion
 
-CaptionPiP is a Manifest V3 browser extension for floating video with captions. It also includes optional, consent-based activity sharing.
+CaptionPiP for Dailymotion is a Chrome Manifest V3 extension that opens Dailymotion videos in browser-native Picture-in-Picture. It also includes optional, consent-based activity sharing.
 
 Sharing is off by default. It requires fresh explicit consent and a manual **Start sharing** action. Events go to the fixed Manager reporting inbox at `backend.devtoollab.com`.
 
@@ -11,7 +11,7 @@ Sharing is off by default. It requires fresh explicit consent and a manual **Sta
 3. Click the **CaptionPiP** toolbar button to open the popup.
 4. On first use, read the consent summary (what is shared, who receives it, the receiver's retention policy, and what is never shared). Tick the agreement box and select **Agree and continue**.
 5. In **Settings & sent log**, optionally enter a short-lived bearer token if the receiver requires one, then select **Save token**. The token stays in session storage and is cleared when the browser session ends or you save a blank token.
-6. Return to the popup and select **Start sharing**. The browser requests tab/history access and access to the reporting endpoint, YouTube, Netflix, and Dailymotion. Dailymotion access is for PiP only; its history and captions are not shared. Opening CaptionPiP can request video-site access separately. Your saved consent remains in effect.
+6. Return to the popup and select **Start sharing**. The browser requests tab/history access and access to the reporting endpoint and Dailymotion. Opening CaptionPiP can request Dailymotion access separately. Your saved consent remains in effect.
 7. The toolbar badge and popup show **ON** while sharing is active. Select **Stop sharing** at any time.
 
 ### Manager endpoint contract
@@ -59,12 +59,12 @@ While sharing is active:
 - Caption text used by PiP remains local to the browser and is not sent to the reporting endpoint.
 - Browser-reported online status and the coarse `effectiveType` (`slow-2g`, `2g`, `3g`, or `4g`) when the browser exposes it. These details accompany ordinary events; there is no network polling. The status is a hint, not proof the internet is reachable.
 - Browser/OS information (`userAgent`, `platform`, and `language`) once at Start, plus page durations that record elapsed time until navigation, tab close, or Stop. Duration can include time a tab remains in the background.
-- Up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days once at Start, including title, last visit time, and visit count.
+- Up to 200 HTTPS Dailymotion history entries from the last 7 days once at Start, including title, last visit time, and visit count.
 - URL username/password fields are removed before sending. Paths and query strings remain part of the page URL.
 
 Never collected or sent:
 
-- Incognito tabs, history older than 7 days or for sites other than YouTube and Netflix, caption text, form inputs, passwords, cookies, keyboard input, or page-body content.
+- Incognito tabs, history older than 7 days or for sites other than Dailymotion, caption text, form inputs, passwords, cookies, keyboard input, or page-body content.
 - Precise location/GPS, IP lookups, Wi-Fi names, router details, or network traffic contents. The endpoint can still see the public IP address used for the HTTPS connection.
 - Video pixels or DRM-protected media.
 
@@ -74,7 +74,7 @@ Stopping calls `AbortController.abort()` for in-flight uploads, removes the acti
 
 - **First use:** popup and settings disclose what is shared, the Manager reporting inbox, third-party processing and retention limits, local log retention, and exclusions. Nothing starts without ticking the agreement box and pressing **Agree and continue**.
 - **Popup:** Start sharing, Stop sharing, the visible **ON** badge, a status/error line, Settings & sent log, and Open CaptionPiP.
-- **Sent log:** the options page shows the latest 500 sent events with the exact JSON body sent, timestamp, URL/title, and caption text.
+- **Sent log:** the options page shows the latest 500 sent events with the exact JSON body sent, timestamp, URL, and title.
 - **Request deletion:** sends a `deletion_request` containing the recorded event IDs to the endpoint and displays the request status; server-side deletion is not guaranteed.
 - **Clear local log:** removes only this device's copy and says so; it does not pretend to delete data already received.
 
@@ -84,16 +84,14 @@ See [PRIVACY.md](PRIVACY.md) or the in-extension [privacy.html](privacy.html) fo
 
 The fixed destination URL is included in extension code and is readable by anyone who installs the extension; it is not an authentication secret. Do not put a separate shared secret, API key, or client secret in extension code or `manifest.json`. Use a short-lived per-user token entered in Settings (kept only in session storage), or a real sign-in/OAuth flow where the token is exchanged server-side.
 
-## YouTube in-page navigation and Netflix caption limits
+## Dailymotion limits
 
-- **YouTube:** `activity-content.js` is injected into the active YouTube tab and listens for `yt-navigate-finish` and `yt-page-data-updated` (plus DOM/URL/title changes). On an in-page video change, URL and title update immediately, caption state resets for the new video, and events are tagged with the current `location.href` from the isolated content script rather than the stale initial tab URL. The background also watches active-tab URL updates.
-- **Netflix:** only caption text that Netflix renders as visible text in the page player (`.player-timedtext` / `.player-timedtext-text-container`) can be captured. Captions that are off, burned into the video, drawn in a closed overlay or canvas, or rendered outside the page DOM cannot be read. Netflix DRM protects the video picture and is not bypassed. If Netflix changes its player markup, caption capture can stop until selectors are updated; URL and title sharing continue.
+Dailymotion activity follows in-page URL and title changes. CaptionPiP uses browser-native PiP for Dailymotion; site/player settings or the browser may disable it. Native PiP controls are browser-owned, so this extension cannot add custom Next, Previous, or Skip Ad buttons to the floating window.
 
 ## CaptionPiP controls
 
-The toolbar popup includes **Open CaptionPiP**, and `Alt+P` opens it directly. CaptionPiP floats YouTube, Netflix, or Dailymotion video in Picture-in-Picture with captions when the player exposes them. It includes size, color, background, position, opacity, volume boost (100–300%), playback speed, screenshot, seek, skip controls, and keyboard shortcuts. Native PiP is used when full document PiP is unavailable. Dailymotion's own sticky mini-player is controlled by its publisher's Player configuration; this extension cannot change those site settings. See the in-PiP settings panels for controls.
+The toolbar popup includes **Open CaptionPiP**, and `Alt+P` opens it directly. This extension opens Dailymotion videos in browser-native Picture-in-Picture when the player allows it. Dailymotion's own sticky mini-player is controlled by its publisher's Player configuration; this extension cannot change those site settings.
 
 ## Development checks
 
 - `npm test` runs the Node unit tests (start/stop, allowlist, dedupe, deletion, popup, options, content script, manifest, and privacy notice checks).
-- `node --test test/chrome-live.test.js` checks controls in an already-open CaptionPiP window.

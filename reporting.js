@@ -3,7 +3,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
-  const CONSENT_VERSION = 4;
+  const CONSENT_VERSION = 5;
   const DESTINATION_URL = 'https://backend.devtoollab.com/webhook/dc6231e0-3a18-43fb-bd90-5a601c5fb8de';
   const RECIPIENT_NAME = 'Manager reporting inbox';
   const HISTORY_LOOKBACK_DAYS = 7;
@@ -11,10 +11,8 @@
   const MAX_LOG_ENTRIES = 500;
   const NETWORK_EFFECTIVE_TYPES = Object.freeze(['slow-2g', '2g', '3g', '4g']);
   const REQUIRED_PERMISSIONS = Object.freeze(['tabs', 'history']);
-  const CAPTION_HOST_ALLOWLIST = Object.freeze(['youtube.com', 'netflix.com']);
+  const CAPTION_HOST_ALLOWLIST = Object.freeze(['dailymotion.com']);
   const PIP_ORIGINS = Object.freeze([
-    'https://*.youtube.com/*',
-    'https://*.netflix.com/*',
     'https://*.dailymotion.com/*',
   ]);
 

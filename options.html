@@ -11,16 +11,16 @@
   <body class="options">
     <main>
       <header>
-        <h1>CaptionPiP</h1>
+        <h1>CaptionPiP for Dailymotion</h1>
         <p class="subtitle">Settings, consent, and the exact activity sent to your manager.</p>
       </header>
 
       <section id="consent-panel" class="panel" aria-labelledby="consent-title" hidden>
         <h2 id="consent-title">Your choice before sharing</h2>
-        <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, and the browser-reported online status and broad connection class when available. Network details are included only with these events, with no polling. Each event includes a timestamp. The online signal may not prove internet access. Also: browser and OS information, sent once when sharing starts; time elapsed on each tracked page, sent when you navigate away, close its tab, or stop sharing; and your browsing history for YouTube and Netflix from the last 7 days, sent once when sharing starts. History includes up to 200 entries per site. Caption text shown in PiP is not sent.</p>
+        <p><strong>What is shared:</strong> the URL and title of the active page you visit while sharing is on, and the browser-reported online status and broad connection class when available. Network details are included only with these events, with no polling. Each event includes a timestamp. The online signal may not prove internet access. Also: browser and OS information, sent once when sharing starts; time elapsed on each tracked page, sent when you navigate away, close its tab, or stop sharing; and up to 200 Dailymotion history entries from the last 7 days, sent once when sharing starts. Caption text shown in PiP is not sent.</p>
         <p><strong>Who receives it:</strong> <span id="consent-recipient">Manager reporting inbox (backend.devtoollab.com)</span>. The endpoint operator may access submitted events.</p>
         <p><strong>Retention:</strong> The endpoint operator controls retention; this extension cannot enforce expiry or deletion. Your local sent log (latest 500 events) stays on this device until you clear it.</p>
-        <p><strong>Never collected in event data:</strong> precise location, GPS, IP lookups, Wi-Fi names, router details, network traffic contents, incognito tabs, history outside the last 7 days or for sites other than YouTube and Netflix, form inputs, passwords, cookies, or other page content. The endpoint can still see the public IP address used for the HTTPS connection.</p>
+        <p><strong>Never collected in event data:</strong> precise location, GPS, IP lookups, Wi-Fi names, router details, network traffic contents, incognito tabs, history outside the last 7 days or for sites other than Dailymotion, form inputs, passwords, cookies, or other page content. The endpoint can still see the public IP address used for the HTTPS connection.</p>
         <label class="check-row" for="consent-checkbox">
           <input id="consent-checkbox" type="checkbox">
           <span>I understand and agree to share this activity.</span>
@@ -61,8 +61,8 @@
 
         <section class="panel" aria-labelledby="privacy-title">
           <h2 id="privacy-title">Privacy and limits</h2>
-          <p>Active-tab visits are recorded only while sharing is on. At Start, the extension also sends browser and OS information plus up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days. When you press Start sharing, the browser asks for tab/history access and access to the reporting endpoint, YouTube, Netflix, and Dailymotion. Dailymotion access is for PiP only; its history is not shared, and PiP subtitles are never sent. Open CaptionPiP can request video-site access separately. Page durations measure elapsed time until navigation away or Stop and can include time a tab remains in the background. Events may also include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. Incognito tabs, history outside the stated time/sites, precise location, IP lookups, Wi-Fi names, router details, network traffic, form values, passwords, cookies, and other page text are not collected. The endpoint can still see the public IP address used for the HTTPS connection.</p>
-          <p>YouTube in-page navigation is followed without reloading the page. Caption text used for PiP remains in the browser and is not included in reporting events. Captions may not appear in PiP if they are off, embedded in the video, rendered outside the page DOM, or unavailable due to player changes.</p>
+          <p>Active-tab visits are recorded only while sharing is on. At Start, the extension also sends browser and OS information plus up to 200 HTTPS Dailymotion history entries from the last 7 days. When you press Start sharing, the browser asks for tab/history access and access to the reporting endpoint and Dailymotion. Open CaptionPiP can request Dailymotion access separately. Page durations measure elapsed time until navigation away or Stop and can include time a tab remains in the background. Events may also include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. Incognito tabs, history outside the stated time/sites, precise location, IP lookups, Wi-Fi names, router details, network traffic, form values, passwords, cookies, and other page text are not collected. The endpoint can still see the public IP address used for the HTTPS connection.</p>
+          <p>Dailymotion in-page navigation is followed without reloading. Caption text used for PiP remains in the browser and is not included in reporting events.</p>
           <p><a href="privacy.html" target="_blank" rel="noopener">Read the full privacy notice</a></p>
         </section>
       </div>

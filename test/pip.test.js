@@ -55,7 +55,6 @@ test('opens native Dailymotion PiP only after an in-page button click', async ()
     window,
     document,
     location: { hostname: 'www.dailymotion.com' },
-    CaptionPiPSettings: { waitForInitialSettings: () => Promise.resolve({}) },
     console: { warn() {} },
   });
   await new Promise((resolve) => setImmediate(resolve));

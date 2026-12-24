@@ -147,15 +147,16 @@ const pageLog = () => ({
   sentAt: '2026-12-23T00:30:01.000Z',
   endpoint: reporting.DESTINATION_URL,
 });
-const captionLog = () => ({
+const historyLog = () => ({
   event: {
     version: 1,
-    id: 'evt-caption',
-    type: 'caption',
+    id: 'evt-history',
+    type: 'history_entry',
     timestamp: '2026-12-23T00:31:00.000Z',
-    url: 'https://www.youtube.com/watch?v=abc',
+    url: 'https://www.dailymotion.com/video/abc',
     title: 'Video title',
-    caption: 'Visible line',
+    lastVisitTime: '2026-12-23T00:30:00.000Z',
+    visitCount: 2,
   },
   sentAt: '2026-12-23T00:31:01.000Z',
   endpoint: reporting.DESTINATION_URL,
@@ -227,10 +228,10 @@ test('sent log shows each exact JSON payload, metadata, and deletion status', as
     initial: {
       consent,
       endpoint: reporting.DESTINATION_URL,
-      log: [pageLog(), captionLog()],
+      log: [pageLog(), historyLog()],
       deletion: {
         requestedAt: '2026-12-23T01:00:00.000Z',
-        eventIds: ['evt-page', 'evt-caption'],
+        eventIds: ['evt-page', 'evt-history'],
         count: 2,
       },
     },
@@ -244,13 +245,13 @@ test('sent log shows each exact JSON payload, metadata, and deletion status', as
   assert.match(firstText, /News story/);
   assert.match(firstText, /https:\/\/news\.example\/story/);
   const secondText = textOf(list.children[1]);
-  assert.match(secondText, /Visible caption/);
-  assert.match(secondText, /Caption: Visible line/);
+  assert.match(secondText, /History entry/);
+  assert.doesNotMatch(secondText, /caption/i);
 
   const preNodes = findNodes(list, 'pre');
   assert.equal(preNodes.length, 2);
   assert.deepEqual(JSON.parse(preNodes[0].textContent), pageLog().event);
-  assert.deepEqual(JSON.parse(preNodes[1].textContent), captionLog().event);
+  assert.deepEqual(JSON.parse(preNodes[1].textContent), historyLog().event);
   assert.match(options.el('deletion-status').textContent, /Deletion requested for 2 event\(s\)/);
   assert.equal(options.el('request-deletion').disabled, false);
   assert.equal(options.el('clear-log').disabled, false);
@@ -261,7 +262,7 @@ test('request deletion sends a message, reports errors, and updates the log stat
     initial: {
       consent,
       endpoint: reporting.DESTINATION_URL,
-      log: [pageLog(), captionLog()],
+      log: [pageLog(), historyLog()],
     },
   });
   await options.el('request-deletion').fire('click');

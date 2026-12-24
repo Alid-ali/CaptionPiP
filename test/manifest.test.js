@@ -6,9 +6,9 @@ const manifest = require('../manifest.json');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('is a Manifest V3 extension named CaptionPiP with no banned APIs', () => {
+test('is a Manifest V3 Dailymotion extension with no banned APIs', () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, 'CaptionPiP');
+  assert.equal(manifest.name, 'CaptionPiP for Dailymotion');
   assert.equal(manifest.version, '0.6.0');
   assert.ok(manifest.description.length > 20);
   assert.ok(manifest.minimum_chrome_version);
@@ -25,8 +25,6 @@ test('asks for sharing permissions at Start instead of installation', () => {
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, [
     'https://backend.devtoollab.com/*',
-    'https://*.youtube.com/*',
-    'https://*.netflix.com/*',
     'https://*.dailymotion.com/*',
   ]);
   assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
@@ -40,7 +38,7 @@ test('exposes the popup, options page, privacy notice, and CaptionPiP shortcut',
   assert.equal(manifest.commands._execute_action, undefined);
   for (const file of [
     'popup.html', 'popup.js', 'options.html', 'options.js', 'reporting.js',
-    'activity.css', 'activity-content.js', 'privacy.html', 'PRIVACY.md', 'background.js',
+    'activity.css', 'activity-content.js', 'pip.js', 'privacy.html', 'PRIVACY.md', 'background.js',
   ]) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', file)), true, file);
   }
@@ -84,7 +82,7 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   const disclosure = read('options.html');
   assert.match(disclosure, /browser and OS information/);
   assert.match(disclosure, /last 7 days/);
-  assert.match(disclosure, /when you press Start sharing.*reporting endpoint, YouTube, Netflix, and Dailymotion/i);
+  assert.match(disclosure, /when you press Start sharing.*reporting endpoint and Dailymotion/i);
 });
 
 test('options no longer requests an endpoint from the user', () => {
@@ -93,13 +91,13 @@ test('options no longer requests an endpoint from the user', () => {
   assert.match(html, /Manager reporting inbox \(backend\.devtoollab\.com\)/);
 });
 
-test('privacy notice and README cover exclusions, retention, YouTube, Netflix, and secrets', () => {
+test('privacy notice and README cover exclusions, retention, Dailymotion, and secrets', () => {
   const privacy = read('PRIVACY.md');
   const privacyHtml = read('privacy.html');
   const readme = read('README.md');
   for (const text of [privacy, privacyHtml]) {
     for (const pattern of [/incognito/i, /form inputs/i, /passwords/i, /cookies/i,
-      /backend\.devtoollab\.com/i, /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
+      /backend\.devtoollab\.com/i, /Dailymotion/, /deletion request/i, /shared secret/i]) {
       assert.match(text, pattern);
     }
   }
@@ -113,7 +111,7 @@ test('privacy notice and README cover exclusions, retention, YouTube, Netflix, a
     assert.match(text, /page durations/i);
   }
   for (const pattern of [/Setup/i, /Load unpacked/i, /Start sharing/i, /deletion_request/i,
-    /Idempotency-Key/i, /in-page navigation/i, /Netflix/, /shared secret/i]) {
+    /Idempotency-Key/i, /in-page navigation/i, /native controls/i, /shared secret/i]) {
     assert.match(readme, pattern);
   }
 });

@@ -19,6 +19,12 @@
   const clearLogButton = element('clear-log');
   const logStatus = element('log-status');
   const activeWarningText = 'Sharing is on. Stop sharing from the toolbar popup before changing the token.';
+  const eventLabels = {
+    browser_info: 'Browser info',
+    history_entry: 'History entry',
+    page_duration: 'Page duration',
+    page_visit: 'Page visit',
+  };
 
   let state = null;
   let busy = false;
@@ -39,17 +45,11 @@
       const heading = document.createElement('p');
       heading.className = 'log-heading';
       const event = entry.event || {};
-      heading.textContent = `${event.type === 'caption' ? 'Visible caption' : 'Page visit'} · ${event.timestamp || entry.sentAt || ''}`;
+      heading.textContent = `${eventLabels[event.type] || 'Event'} · ${event.timestamp || entry.sentAt || ''}`;
       const meta = document.createElement('p');
       meta.className = 'log-meta';
       meta.textContent = `${event.title || '(no title)'} — ${event.url || ''}`;
       item.append(heading, meta);
-      if (event.caption) {
-        const caption = document.createElement('p');
-        caption.className = 'log-caption';
-        caption.textContent = `Caption: ${event.caption}`;
-        item.append(caption);
-      }
       const details = document.createElement('details');
       const summary = document.createElement('summary');
       summary.textContent = 'Exact JSON sent';
