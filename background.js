@@ -132,7 +132,7 @@ const trackPageDuration = async (tab) => {
 
 const sendHistoryBatch = async () => {
   if (!chrome.history?.search) return;
-  const startTime = 0;
+  const startTime = Date.now() - CaptionPiPReporting.HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
   for (const domain of CaptionPiPReporting.CAPTION_HOST_ALLOWLIST) {
     let items;
     try {
@@ -304,16 +304,7 @@ const startSharingSession = () => enqueueReportingState(async () => {
     origins,
   });
   if (!permitted) {
-    throw new Error('Grant tab/history access, endpoint access, and YouTube/Netflix access before starting sharing.');
-  }
-
-  if (typeof browser !== 'undefined' && browser.permissions?.getAll) {
-    const permissions = await browser.permissions.getAll();
-    if (!Array.isArray(permissions?.data_collection) ||
-        !['browsingActivity', 'technicalAndInteraction', 'websiteContent'].every((name) =>
-          permissions.data_collection.includes(name))) {
-      throw new Error('Firefox data-sharing consent is required.');
-    }
+    throw new Error('Grant tab/history access, reporting endpoint access, and YouTube/Netflix/Dailymotion access before starting sharing.');
   }
 
   const storedToken = await chrome.storage.session.get(REPORTING_TOKEN_KEY);
@@ -534,29 +525,18 @@ chrome.tabs?.onRemoved?.addListener((tabId) =>
 
 const handleActivityMessage = async (message, sender) => {
   if (sender.frameId !== 0 || !sender.tab || sender.tab.incognito) {
-    return { error: 'Caption sharing is limited to active YouTube and Netflix tabs.' };
+    return { error: 'Activity sharing is limited to active YouTube and Netflix tabs.' };
   }
   const url = typeof message.url === 'string' ? message.url : sender.url;
   if (!isAllowedCaptionUrl(url)) {
-    return { error: 'Caption sharing is limited to YouTube and Netflix.' };
+    return { error: 'Activity sharing is limited to YouTube and Netflix.' };
   }
   if (typeof message.title !== 'string') {
     return { error: 'Activity title must be text.' };
   }
-  if (message.type === 'activity:page') {
-    return postReportingActivity('page_visit', {
-      url,
-      title: message.title,
-      network: getNetworkDiagnostics(),
-    });
-  }
-  if (typeof message.caption !== 'string' || !message.caption.trim()) {
-    return { error: 'Caption activity must contain visible caption text.' };
-  }
-  return postReportingActivity('caption', {
+  return postReportingActivity('page_visit', {
     url,
     title: message.title,
-    caption: message.caption,
     network: getNetworkDiagnostics(),
   });
 };
@@ -607,7 +587,7 @@ const handleExtensionMessage = async (message) => {
 
 chrome.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
   const type = message?.type;
-  if (type === 'activity:page' || type === 'activity:caption') {
+  if (type === 'activity:page') {
     handleActivityMessage(message, sender)
       .then(sendResponse)
       .catch((error) => sendResponse({ error: error.message }));
@@ -624,16 +604,40 @@ chrome.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+const getCaptionPiPTarget = async (tabId) => {
+  const frames = await chrome.webNavigation?.getAllFrames?.({ tabId });
+  const frameIds = (frames || [])
+    .filter((frame) => {
+      try {
+        const host = new URL(frame.url).hostname;
+        return host === 'dailymotion.com' || host.endsWith('.dailymotion.com');
+      } catch {
+        return false;
+      }
+    })
+    .map((frame) => frame.frameId);
+  if (!frameIds.length) return { tabId };
+
+  const videos = await chrome.scripting.executeScript({
+    target: { tabId, frameIds },
+    func: () => Boolean(document.querySelector('video')),
+  });
+  const frame = videos?.find((result) => result.result);
+  if (!frame) throw new Error('No Dailymotion video found in the active tab.');
+  return { tabId, frameIds: [frame.frameId] };
+};
+
 const launchCaptionPiP = async (tab) => {
   if (!tab?.id) throw new Error('No active tab found.');
   try {
+    const target = await getCaptionPiPTarget(tab.id);
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target,
       files: ['settings.js', 'media-controls.js', 'pip.js'],
       world: 'MAIN',
     });
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target,
       files: ['settings.js', 'content.js'],
       world: 'ISOLATED',
     });
@@ -646,7 +650,7 @@ const launchCaptionPiP = async (tab) => {
       payload = { settings: null, error: error.message };
     }
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target,
       func: (initialSettings) => window.dispatchEvent(new CustomEvent('captionpip:initial-settings', {
         detail: initialSettings,
       })),

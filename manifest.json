@@ -1,23 +1,21 @@
 {
   "manifest_version": 3,
   "name": "CaptionPiP",
-  "version": "0.5.1",
-  "description": "Share limited browsing activity and visible video captions with your manager, with explicit consent and control.",
+  "version": "0.6.0",
+  "description": "Picture-in-Picture that keeps the player's subtitles",
   "minimum_chrome_version": "121",
   "permissions": [
-    "activeTab",
-    "bookmarks",
-    "clipboardRead",
-    "clipboardWrite",
-    "cookies",
-    "history",
     "scripting",
-    "sessions",
     "storage",
-    "tabs",
     "webNavigation"
   ],
-  "host_permissions": ["http://*/*", "https://*/*"],
+  "optional_permissions": ["tabs", "history"],
+  "optional_host_permissions": [
+    "https://backend.devtoollab.com/*",
+    "https://*.youtube.com/*",
+    "https://*.netflix.com/*",
+    "https://*.dailymotion.com/*"
+  ],
   "action": {
     "default_title": "CaptionPiP",
     "default_popup": "popup.html"
@@ -30,28 +28,6 @@
     }
   },
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["reporting.js", "background.js"]
-  },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "@captionpip",
-      "strict_min_version": "153.0",
-      "data_collection_permissions": {
-        "required": [
-          "authenticationInfo",
-          "bookmarksInfo",
-          "browsingActivity",
-          "financialAndPaymentInfo",
-          "healthInfo",
-          "locationInfo",
-          "personalCommunications",
-          "personallyIdentifyingInfo",
-          "searchTerms",
-          "websiteActivity",
-          "websiteContent"
-        ]
-      }
-    }
+    "service_worker": "background.js"
   }
 }

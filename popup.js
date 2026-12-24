@@ -8,7 +8,10 @@
   const consentRecipient = element('consent-recipient');
   const onBadge = element('on-badge');
   const sharingStatus = element('sharing-status');
-  const firefoxPermissions = typeof browser === 'undefined' ? null : browser.permissions;
+  const startButton = element('start-sharing');
+  const stopButton = element('stop-sharing');
+  const openOptions = element('open-options');
+  const openPip = element('open-pip');
 
   let state = null;
   let busy = false;
@@ -26,7 +29,8 @@
     sharingPanel.hidden = !agreed;
     if (!agreed) {
       if (consentRecipient) {
-        consentRecipient.textContent = `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
+        consentRecipient.textContent =
+          `${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(CaptionPiPReporting.DESTINATION_URL).hostname})`;
       }
       onBadge.hidden = true;
       return;
@@ -36,6 +40,8 @@
     onBadge.textContent = 'ON';
     onBadge.hidden = !active;
     onBadge.classList.toggle('badge-error', Boolean(state.uploadError));
+    startButton.disabled = busy || active;
+    stopButton.disabled = busy || !active;
 
     if (notice) {
       sharingStatus.textContent = notice;
@@ -44,19 +50,20 @@
     } else if (active) {
       sharingStatus.textContent = 'Sharing is on.';
     } else {
-      sharingStatus.textContent = '';
+      sharingStatus.textContent =
+        `Sharing is off. Recipient: ${CaptionPiPReporting.RECIPIENT_NAME} (${new URL(state.endpoint).hostname})`;
     }
   };
 
   const refresh = async () => {
     state = await send({ type: 'reporting:state' });
-    if (state?.hasConsented && !state?.active) {
-      await send({ type: 'reporting:start' });
-      state = await send({ type: 'reporting:state' });
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (tab?.url && /https:\/\/([^/]*\.)?(youtube\.com|netflix\.com)\//i.test(tab.url)) {
-        await send({ type: 'captionpip:open' }).catch(() => {});
+    if (state?.consent?.current) {
+      await send({ type: 'captionpip:open' }).catch(() => {});
+      if (!state?.active) {
+        await send({ type: 'reporting:start' }).catch(() => {});
+        state = await send({ type: 'reporting:state' });
       }
+      window.close();
     }
     render();
   };
@@ -69,6 +76,10 @@
     consentAgree.disabled = true;
     consentStatus.textContent = 'Saving your choice…';
     try {
+      await CaptionPiPReporting.requestSharingPermissions(
+        CaptionPiPReporting.DESTINATION_URL,
+        chrome.permissions,
+      );
       await send({
         type: 'reporting:consent-agree',
         version: CaptionPiPReporting.CONSENT_VERSION,
@@ -84,6 +95,68 @@
 
   consentCheckbox.addEventListener('change', () => {
     if (consentCheckbox.checked) consentStatus.textContent = '';
+  });
+
+  startButton.addEventListener('click', async () => {
+    busy = true;
+    notice = '';
+    render();
+    try {
+      const granted = await CaptionPiPReporting.requestSharingPermissions(
+        CaptionPiPReporting.DESTINATION_URL,
+        chrome.permissions,
+      );
+      if (!granted) {
+        throw new Error('Required browser permissions were not granted. Sharing remains off.');
+      }
+      await send({ type: 'reporting:start' });
+      state = await send({ type: 'reporting:state' });
+    } catch (error) {
+      notice = error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  });
+
+  stopButton.addEventListener('click', async () => {
+    busy = true;
+    notice = '';
+    render();
+    try {
+      await send({ type: 'reporting:stop' });
+      state = await send({ type: 'reporting:state' });
+    } catch (error) {
+      notice = error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  });
+
+  openOptions.addEventListener('click', async () => {
+    try {
+      await chrome.runtime.openOptionsPage();
+    } catch (error) {
+      notice = error.message;
+      render();
+    }
+  });
+
+  openPip.addEventListener('click', async () => {
+    try {
+      const granted = await chrome.permissions.request({
+        origins: [...CaptionPiPReporting.PIP_ORIGINS],
+      });
+      if (!granted) {
+        throw new Error('Video-site permissions were not granted. Picture-in-Picture did not open.');
+      }
+      await send({ type: 'captionpip:open' });
+      window.close();
+    } catch (error) {
+      notice = error.message;
+      render();
+    }
   });
 
   refresh().catch((error) => {

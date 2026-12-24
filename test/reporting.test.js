@@ -5,14 +5,15 @@ const reporting = require('../reporting.js');
 test('uses a named, fixed destination and requests its origin', () => {
   assert.equal(reporting.CONSENT_VERSION, 4);
   assert.equal(reporting.DESTINATION_URL,
-    'https://webhook.site/ca756cbd-418e-4d30-a0e1-8c478dd8cd3c');
+    'https://backend.devtoollab.com/webhook/dc6231e0-3a18-43fb-bd90-5a601c5fb8de');
   assert.equal(reporting.RECIPIENT_NAME, 'Manager reporting inbox');
   assert.equal(reporting.HISTORY_LOOKBACK_DAYS, 7);
   assert.deepEqual(reporting.REQUIRED_PERMISSIONS, ['tabs', 'history']);
   assert.deepEqual(reporting.requiredOrigins(reporting.DESTINATION_URL), [
-    'https://webhook.site/*',
+    'https://backend.devtoollab.com/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
+    'https://*.dailymotion.com/*',
   ]);
 });
 
@@ -41,6 +42,7 @@ test('builds the endpoint and video-site permission origins', () => {
     'https://manager.example/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
+    'https://*.dailymotion.com/*',
   ]);
 });
 
@@ -53,7 +55,7 @@ test('rejects invalid endpoints before asking for permissions', () => {
   assert.deepEqual(calls, []);
 });
 
-test('requests tab and history access plus the configured endpoint and caption-site origins', async () => {
+test('requests the configured endpoint and caption-site origins', async () => {
   const calls = [];
   const granted = await reporting.requestSharingPermissions(
     'https://manager.example/api/events',
@@ -66,12 +68,13 @@ test('requests tab and history access plus the configured endpoint and caption-s
   );
   assert.equal(granted, true);
   assert.deepEqual(calls, [{
-    permissions: ['tabs', 'history'],
     origins: [
       'https://manager.example/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
+      'https://*.dailymotion.com/*',
     ],
+    permissions: ['tabs', 'history'],
   }]);
 });
 
@@ -93,35 +96,12 @@ test('reads only browser, OS, and language strings', () => {
   });
 });
 
-test('requests Firefox data consent as a separate user permission', async () => {
-  const calls = [];
-  await reporting.requestSharingPermissions(
-    'https://manager.example/api/events',
-    { request: async () => true },
-    {
-      request: async (permissions) => {
-        calls.push(permissions);
-        return true;
-      },
-    },
-  );
-  assert.deepEqual(calls, [{
-    data_collection: ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
-  }]);
-});
-
 test('does not start sharing when any permission request is denied', async () => {
   const deniedTabs = await reporting.requestSharingPermissions(
     'https://manager.example/api/events',
     { request: async () => false },
   );
   assert.equal(deniedTabs, false);
-  const deniedFirefox = await reporting.requestSharingPermissions(
-    'https://manager.example/api/events',
-    { request: async () => true },
-    { request: async () => false },
-  );
-  assert.equal(deniedFirefox, false);
 });
 
 test('caption allowlist accepts only HTTPS YouTube and Netflix hosts', () => {
@@ -211,68 +191,59 @@ test('rejects network event fields beyond the approved coarse diagnostics', () =
   }), /network diagnostics/i);
 });
 
-test('creates a versioned caption event with visible caption text', () => {
-  const event = reporting.createEvent('caption', {
+test('rejects caption events so subtitle text cannot be uploaded as reporting data', () => {
+  assert.throws(() => reporting.createEvent('caption', {
     url: 'https://www.youtube.com/watch?v=abc',
     title: 'Video title',
-    caption: 'Visible line',
-  }, 0, 'evt-2');
-  assert.deepEqual(event, {
+    caption: 'Private subtitle',
+  }), /Unsupported or invalid reporting event/);
+});
+
+test('creates browser-info events for the session URL', () => {
+  assert.deepEqual(reporting.createEvent('browser_info', {
+    url: 'about:session',
+    title: 'Browser info',
+    userAgent: 'Browser/1',
+    platform: 'Example OS',
+    language: 'en-US',
+  }, 0, 'evt-browser'), {
     version: 1,
-    id: 'evt-2',
-    type: 'caption',
+    id: 'evt-browser',
+    type: 'browser_info',
+    timestamp: '1970-01-01T00:00:00.000Z',
+    url: 'about:session',
+    title: 'Browser info',
+    userAgent: 'Browser/1',
+    platform: 'Example OS',
+    language: 'en-US',
+  });
+});
+
+test('normalizes duration and history event fields', () => {
+  assert.equal(reporting.createEvent('page_duration', {
+    url: 'https://video.example/watch',
+    title: 'Video',
+    durationMs: 1200.6,
+  }, 0, 'evt-duration').durationMs, 1201);
+  assert.equal(reporting.createEvent('page_duration', {
+    url: 'https://video.example/watch',
+    title: 'Video',
+    durationMs: -2,
+  }, 0, 'evt-duration-negative').durationMs, 0);
+  assert.deepEqual(reporting.createEvent('history_entry', {
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Video',
+    lastVisitTime: 1000,
+    visitCount: 3,
+  }, 0, 'evt-history'), {
+    version: 1,
+    id: 'evt-history',
+    type: 'history_entry',
     timestamp: '1970-01-01T00:00:00.000Z',
     url: 'https://www.youtube.com/watch?v=abc',
-    title: 'Video title',
-    caption: 'Visible line',
-  });
-
-  test('creates browser-info events for the session URL', () => {
-    assert.deepEqual(reporting.createEvent('browser_info', {
-      url: 'about:session',
-      title: 'Browser info',
-      userAgent: 'Browser/1',
-      platform: 'Example OS',
-      language: 'en-US',
-    }, 0, 'evt-browser'), {
-      version: 1,
-      id: 'evt-browser',
-      type: 'browser_info',
-      timestamp: '1970-01-01T00:00:00.000Z',
-      url: 'about:session',
-      title: 'Browser info',
-      userAgent: 'Browser/1',
-      platform: 'Example OS',
-      language: 'en-US',
-    });
-  });
-
-  test('normalizes duration and history event fields', () => {
-    assert.equal(reporting.createEvent('page_duration', {
-      url: 'https://video.example/watch',
-      title: 'Video',
-      durationMs: 1200.6,
-    }, 0, 'evt-duration').durationMs, 1201);
-    assert.equal(reporting.createEvent('page_duration', {
-      url: 'https://video.example/watch',
-      title: 'Video',
-      durationMs: -2,
-    }, 0, 'evt-duration-negative').durationMs, 0);
-    assert.deepEqual(reporting.createEvent('history_entry', {
-      url: 'https://www.youtube.com/watch?v=abc',
-      title: 'Video',
-      lastVisitTime: 1000,
-      visitCount: 3,
-    }, 0, 'evt-history'), {
-      version: 1,
-      id: 'evt-history',
-      type: 'history_entry',
-      timestamp: '1970-01-01T00:00:00.000Z',
-      url: 'https://www.youtube.com/watch?v=abc',
-      title: 'Video',
-      lastVisitTime: '1970-01-01T00:00:01.000Z',
-      visitCount: 3,
-    });
+    title: 'Video',
+    lastVisitTime: '1970-01-01T00:00:01.000Z',
+    visitCount: 3,
   });
 });
 

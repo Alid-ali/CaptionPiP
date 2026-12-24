@@ -4,7 +4,7 @@
   else root.CaptionPiPReporting = api;
 })(globalThis, () => {
   const CONSENT_VERSION = 4;
-  const DESTINATION_URL = 'https://webhook.site/ca756cbd-418e-4d30-a0e1-8c478dd8cd3c';
+  const DESTINATION_URL = 'https://backend.devtoollab.com/webhook/dc6231e0-3a18-43fb-bd90-5a601c5fb8de';
   const RECIPIENT_NAME = 'Manager reporting inbox';
   const HISTORY_LOOKBACK_DAYS = 7;
   const RETENTION_DAYS = 90;
@@ -12,20 +12,11 @@
   const NETWORK_EFFECTIVE_TYPES = Object.freeze(['slow-2g', '2g', '3g', '4g']);
   const REQUIRED_PERMISSIONS = Object.freeze(['tabs', 'history']);
   const CAPTION_HOST_ALLOWLIST = Object.freeze(['youtube.com', 'netflix.com']);
-  const CAPTION_ORIGINS = Object.freeze([
+  const PIP_ORIGINS = Object.freeze([
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
+    'https://*.dailymotion.com/*',
   ]);
-  const CAPTION_SELECTORS = Object.freeze({
-    youtube: Object.freeze({
-      captions: '.ytp-caption-window-container',
-      line: '.caption-visual-line',
-    }),
-    netflix: Object.freeze({
-      captions: '.player-timedtext',
-      line: '.player-timedtext-text-container',
-    }),
-  });
 
   const normalizeEndpoint = (value) => {
     let endpoint;
@@ -43,27 +34,16 @@
 
   const requiredOrigins = (value) => {
     const endpoint = new URL(normalizeEndpoint(value));
-    return [...new Set([`${endpoint.origin}/*`, ...CAPTION_ORIGINS])];
+    return [...new Set([`${endpoint.origin}/*`, ...PIP_ORIGINS])];
   };
 
-  const requestSharingPermissions = (value, permissionsApi, firefoxPermissionsApi) => {
+  const requestSharingPermissions = (value, permissionsApi) => {
     const origins = requiredOrigins(value);
     if (!permissionsApi?.request) throw new Error('Browser permission requests are unavailable.');
-
-    return (async () => {
-      const requests = [
-        permissionsApi.request({
-          origins,
-        }),
-      ];
-      if (firefoxPermissionsApi?.request) {
-        requests.push(firefoxPermissionsApi.request({
-          data_collection: ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
-        }));
-      }
-      const results = await Promise.all(requests);
-      return results.every(Boolean);
-    })();
+    return permissionsApi.request({
+      permissions: [...REQUIRED_PERMISSIONS],
+      origins,
+    });
   };
 
   const isWebUrl = (value) => {
@@ -158,10 +138,6 @@
       event.network = normalizeNetworkDiagnostics(fields.network);
     }
     if (type === 'page_visit') return event;
-    if (type === 'caption' && typeof fields.caption === 'string') {
-      event.caption = fields.caption;
-      return event;
-    }
     if (type === 'browser_info' &&
         ['userAgent', 'platform', 'language'].every((key) => typeof fields[key] === 'string')) {
       return {
@@ -206,7 +182,6 @@
     event?.type,
     event?.url ?? '',
     event?.title ?? '',
-    event?.caption ?? '',
     event?.network ?? null,
     event?.durationMs ?? null,
     event?.lastVisitTime ?? null,
@@ -218,12 +193,11 @@
 
   return {
     CAPTION_HOST_ALLOWLIST,
-    CAPTION_ORIGINS,
-    CAPTION_SELECTORS,
     CONSENT_VERSION,
     DESTINATION_URL,
     HISTORY_LOOKBACK_DAYS,
     MAX_LOG_ENTRIES,
+    PIP_ORIGINS,
     REQUIRED_PERMISSIONS,
     RECIPIENT_NAME,
     RETENTION_DAYS,

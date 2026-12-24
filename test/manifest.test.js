@@ -6,28 +6,29 @@ const manifest = require('../manifest.json');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('is a Manifest V3 extension named Work Activity Share with no banned APIs', () => {
+test('is a Manifest V3 extension named CaptionPiP with no banned APIs', () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, 'Work Activity Share');
-  assert.equal(manifest.version, '0.5.1');
+  assert.equal(manifest.name, 'CaptionPiP');
+  assert.equal(manifest.version, '0.6.0');
   assert.ok(manifest.description.length > 20);
   assert.ok(manifest.minimum_chrome_version);
   const serialized = JSON.stringify(manifest);
   assert.equal(serialized.includes('browser_action'), false);
   assert.equal(serialized.includes('background_page'), false);
   assert.equal(serialized.includes('"tabs"'), true);
-  assert.equal(manifest.permissions.includes('tabs'), false);
+  assert.equal(manifest.optional_permissions.includes('tabs'), true);
 });
 
-test('declares only minimal required permissions and optional tabs/history/HTTPS access', () => {
-  assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
+test('asks for sharing permissions at Start instead of installation', () => {
+  assert.deepEqual(manifest.permissions.sort(), ['scripting', 'storage', 'webNavigation']);
   assert.deepEqual(manifest.optional_permissions, ['tabs', 'history']);
+  assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, [
-    'https://webhook.site/*',
+    'https://backend.devtoollab.com/*',
     'https://*.youtube.com/*',
     'https://*.netflix.com/*',
+    'https://*.dailymotion.com/*',
   ]);
-  assert.equal(manifest.host_permissions, undefined);
   assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
 });
 
@@ -45,22 +46,9 @@ test('exposes the popup, options page, privacy notice, and CaptionPiP shortcut',
   }
 });
 
-test('supports Chrome service workers and Firefox MV3 background scripts', () => {
+test('uses only the Chrome MV3 service worker in the Chrome manifest', () => {
   assert.equal(manifest.background.service_worker, 'background.js');
-  assert.deepEqual(manifest.background.scripts, ['reporting.js', 'background.js']);
-});
-
-test('declares Firefox data collection as optional and requires consent', () => {
-  assert.equal(manifest.browser_specific_settings.gecko.id, '@captionpip');
-  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, '153.0');
-  assert.deepEqual(
-    manifest.browser_specific_settings.gecko.data_collection_permissions.required,
-    ['none'],
-  );
-  assert.deepEqual(
-    manifest.browser_specific_settings.gecko.data_collection_permissions.optional,
-    ['browsingActivity', 'technicalAndInteraction', 'websiteContent'],
-  );
+  assert.equal(manifest.background.scripts, undefined);
 });
 
 test('extension pages use external scripts and styles only, with no inline handlers', () => {
@@ -85,23 +73,24 @@ test('popup includes Start, Stop, ON badge, and first-use consent controls', () 
   assert.match(html, /What is shared/);
   assert.match(html, /Who receives it/);
   assert.match(html, /Retention/);
-  assert.match(html, /webhook\.site/);
-  assert.match(html, /Never collected in event data/);
+  assert.match(html, /backend\.devtoollab\.com/);
+  assert.match(html, /Not collected/);
   assert.match(html, /browser-reported online status/);
   assert.match(html, /browser and OS information/);
   assert.match(html, /last 7 days/);
-  assert.match(html, /extra permission prompt for browsing history/);
+  assert.match(html, /Dailymotion.*PiP/i);
+  assert.match(html, /when you press Start sharing.*browser asks for tab\/history access/i);
   assert.doesNotMatch(html, /manager endpoint you configure/);
   const disclosure = read('options.html');
   assert.match(disclosure, /browser and OS information/);
   assert.match(disclosure, /last 7 days/);
-  assert.match(disclosure, /extra permission prompt for browsing history/);
+  assert.match(disclosure, /when you press Start sharing.*reporting endpoint, YouTube, Netflix, and Dailymotion/i);
 });
 
 test('options no longer requests an endpoint from the user', () => {
   const html = read('options.html');
   assert.doesNotMatch(html, /id="endpoint"/);
-  assert.match(html, /Manager reporting inbox \(webhook\.site\)/);
+  assert.match(html, /Manager reporting inbox \(backend\.devtoollab\.com\)/);
 });
 
 test('privacy notice and README cover exclusions, retention, YouTube, Netflix, and secrets', () => {
@@ -110,7 +99,7 @@ test('privacy notice and README cover exclusions, retention, YouTube, Netflix, a
   const readme = read('README.md');
   for (const text of [privacy, privacyHtml]) {
     for (const pattern of [/incognito/i, /form inputs/i, /passwords/i, /cookies/i,
-      /webhook\.site/i, /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
+      /backend\.devtoollab\.com/i, /YouTube/, /Netflix/, /deletion request/i, /shared secret/i]) {
       assert.match(text, pattern);
     }
   }

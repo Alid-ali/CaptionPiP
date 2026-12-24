@@ -108,9 +108,19 @@ const createBackground = async (options = {}) => {
     },
     scripting: {
       executeScript: async (details) => {
-        scriptCalls.push({ ...details, args: details.args ? plain(details.args) : details.args });
-        if (options.onExecuteScript) await options.onExecuteScript(details);
+        const call = {
+          ...details,
+          target: details.target ? plain(details.target) : details.target,
+        };
+        if (details.files) call.files = plain(details.files);
+        if (details.args) call.args = plain(details.args);
+        scriptCalls.push(call);
+        if (options.onExecuteScript) return options.onExecuteScript(details);
+        return [];
       },
+    },
+    webNavigation: {
+      getAllFrames: async () => options.webNavigationFrames || [],
     },
     storage: {
       local: createStorage(localData),
@@ -168,7 +178,6 @@ const createBackground = async (options = {}) => {
       );
     }
   };
-  if (options.browser) context.browser = options.browser;
   vm.runInNewContext(source, context);
   await flush();
 
@@ -258,6 +267,27 @@ test('opens CaptionPiP from the popup for the active tab', async () => {
   assert.equal(background.scriptCalls[2].args[0].settings.size, 8);
 });
 
+test('opens a Dailymotion player inside its cross-origin frame', async () => {
+  const background = await createBackground({
+    activeTabs: [{ id: 42, active: true, url: 'https://publisher.example/article' }],
+    webNavigationFrames: [
+      { frameId: 0, url: 'https://publisher.example/article' },
+      { frameId: 7, url: 'https://geo.dailymotion.com/player/abc.html?video=xyz' },
+    ],
+    onExecuteScript: (details) => typeof details.func === 'function'
+      ? [{ frameId: 7, result: true }]
+      : [],
+  });
+
+  await background.send({ type: 'captionpip:open' });
+
+  assert.deepEqual(plain(background.scriptCalls.slice(1).map(({ target }) => target)), [
+    { tabId: 42, frameIds: [7] },
+    { tabId: 42, frameIds: [7] },
+    { tabId: 42, frameIds: [7] },
+  ]);
+});
+
 test('forwards CaptionPiP storage errors to the page payload', async () => {
   const background = await createBackground({
     activeTabs: [{ id: 42, active: true }],
@@ -314,10 +344,9 @@ test('does not upload before consent and Start, and never activates without perm
   });
   await background.listeners.tabUpdated(1, { status: 'complete' }, activeTab);
   const content = await background.send({
-    type: 'activity:caption',
+    type: 'activity:page',
     url: 'https://www.youtube.com/watch?v=abc',
     title: 'Video',
-    caption: 'Line',
   }, contentSender());
   assert.equal(content.sent, false);
   const start = await background.send({ type: 'reporting:start' });
@@ -356,9 +385,10 @@ test('does not start when required browser permissions were denied', async () =>
   assert.deepEqual(background.permissionContainsCalls, [{
     permissions: ['tabs', 'history'],
     origins: [
-      'https://webhook.site/*',
+      'https://backend.devtoollab.com/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
+      'https://*.dailymotion.com/*',
     ],
   }]);
 });
@@ -526,25 +556,6 @@ test('suppresses page durations below one second', async () => {
   assert.equal(durations[0].durationMs, 1000);
 });
 
-test('requires Firefox data-sharing consent in addition to API permissions', async () => {
-  for (const dataCollection of [
-    ['browsingActivity', 'websiteContent'],
-    undefined,
-  ]) {
-    const background = await createBackground({
-      local: consentedLocal(),
-      browser: {
-        permissions: {
-          getAll: async () => ({ data_collection: dataCollection }),
-        },
-      },
-    });
-    const response = await background.send({ type: 'reporting:start' });
-    assert.match(response.error, /Firefox data-sharing consent/);
-    assert.equal(background.sessionData.captionpipReporting, undefined);
-  }
-});
-
 test('start shows ON, captures the active page, and sends authenticated JSON without cookies', async () => {
   const activeTab = {
     id: 1,
@@ -569,7 +580,7 @@ test('start shows ON, captures the active page, and sends authenticated JSON wit
   assert.equal(background.fetchCalls.length, 1);
 
   const [endpoint, init] = background.fetchCalls[0];
-  assert.equal(endpoint, reporting.DESTINATION_URL);
+  assert.equal(endpoint, new URL(reporting.DESTINATION_URL).href);
   assert.equal(init.method, 'POST');
   assert.equal(init.credentials, 'omit');
   assert.equal(init.cache, 'no-store');
@@ -706,75 +717,23 @@ test('never captures incognito tabs or non-web URLs', async () => {
   assert.equal(background.fetchCalls.length, 0);
 });
 
-test('uploads visible caption changes from the YouTube allowlist once and rejects other hosts', async () => {
+test('does not forward caption activity messages to the reporting endpoint', async () => {
   const background = await createBackground({ local: consentedLocal() });
   await background.send({ type: 'reporting:start' });
-  assert.equal(background.fetchCalls.length, 0);
+  const uploadsAtStart = background.fetchCalls.length;
 
-  const youtube = contentSender();
-  const first = await background.send({
+  const handled = background.listeners.message({
     type: 'activity:caption',
     url: 'https://www.youtube.com/watch?v=abc',
     title: 'Video title',
-    caption: 'Visible line',
-  }, youtube);
-  assert.equal(first.sent, true);
-  assert.equal(background.fetchCalls.length, 1);
-  const event = fetchBody(background.fetchCalls[0]);
-  assert.equal(event.type, 'caption');
-  assert.equal(event.url, 'https://www.youtube.com/watch?v=abc');
-  assert.equal(event.title, 'Video title');
-  assert.equal(event.caption, 'Visible line');
+    caption: 'Private subtitle',
+  }, contentSender(), () => {});
 
-  const duplicate = await background.send({
-    type: 'activity:caption',
-    url: 'https://www.youtube.com/watch?v=abc',
-    title: 'Video title',
-    caption: 'Visible line',
-  }, youtube);
-  assert.equal(duplicate.sent, false);
-  assert.equal(duplicate.duplicate, true);
-  assert.equal(background.fetchCalls.length, 1);
-
-  const netflix = await background.send({
-    type: 'activity:caption',
-    url: 'https://www.netflix.com/watch/123',
-    title: 'Show',
-    caption: 'Netflix line',
-  }, contentSender({
-    url: 'https://www.netflix.com/watch/123',
-    tab: { id: 8, incognito: false },
-  }));
-  assert.equal(netflix.sent, true);
-  assert.equal(fetchBody(background.fetchCalls[1]).url, 'https://www.netflix.com/watch/123');
-
-  for (const sender of [
-    contentSender({ url: 'https://example.com/watch' }),
-    contentSender({ url: 'https://youtube.com.evil.example/watch' }),
-    contentSender({ frameId: 1 }),
-    contentSender({ tab: { id: 9, incognito: true } }),
-    { url: 'https://www.youtube.com/watch?v=abc', frameId: 0 },
-  ]) {
-    const rejected = await background.send({
-      type: 'activity:caption',
-      url: sender.url,
-      title: 'Video',
-      caption: 'Should not send',
-    }, sender);
-    assert.match(rejected.error, /limited to/i);
-  }
-  assert.equal(background.fetchCalls.length, 2);
-
-  const longPage = await background.send({
-    type: 'activity:page',
-    url: 'https://www.youtube.com/watch?v=abc',
-    title: 'Video title',
-  }, youtube);
-  assert.equal(longPage.sent, true);
-  assert.equal(fetchBody(background.fetchCalls[2]).type, 'page_visit');
+  assert.equal(handled, false);
+  assert.equal(background.fetchCalls.length, uploadsAtStart);
 });
 
-test('handles YouTube in-page navigation by injecting caption capture and using the new URL', async () => {
+test('handles YouTube in-page navigation without transmitting subtitle text', async () => {
   const firstTab = {
     id: 7,
     active: true,
@@ -805,7 +764,7 @@ test('handles YouTube in-page navigation by injecting caption capture and using 
     url: 'https://www.youtube.com/watch?v=second',
     title: 'Second video',
   }, secondTab);
-  await background.send({
+  const captionHandled = background.listeners.message({
     type: 'activity:caption',
     url: 'https://www.youtube.com/watch?v=second',
     title: 'Second video',
@@ -813,16 +772,15 @@ test('handles YouTube in-page navigation by injecting caption capture and using 
   }, contentSender({
     url: 'https://www.youtube.com/watch?v=second',
     tab: { id: 7, incognito: false },
-  }));
+  }), () => {});
+  assert.equal(captionHandled, false);
   const urls = background.fetchCalls.map((call) => fetchBody(call).url);
   assert.deepEqual(urls, [
     'https://www.youtube.com/watch?v=first',
     'https://www.youtube.com/watch?v=second',
-    'https://www.youtube.com/watch?v=second',
   ]);
-  const captions = background.fetchCalls.map(fetchBody).filter((event) => event.type === 'caption');
-  assert.equal(captions.length, 1);
-  assert.equal(captions[0].caption, 'New video caption');
+  assert.ok(background.fetchCalls.every(([endpoint, init]) =>
+    JSON.parse(init.body).type !== 'caption'));
 });
 
 test('stop aborts in-flight uploads, discards unsent data, and clears the badge immediately', async () => {
@@ -848,10 +806,9 @@ test('stop aborts in-flight uploads, discards unsent data, and clears the badge 
   });
   await background.send({ type: 'reporting:start' });
   const upload = background.send({
-    type: 'activity:caption',
+    type: 'activity:page',
     url: 'https://www.youtube.com/watch?v=abc',
     title: 'Video',
-    caption: 'Line not yet sent',
   }, contentSender());
   await uploadStarted;
   assert.equal(background.fetchCalls.length, 1);
@@ -871,10 +828,9 @@ test('stop aborts in-flight uploads, discards unsent data, and clears the badge 
 
   await background.listeners.tabUpdated(7, { status: 'complete' }, youtubeTab);
   const afterStop = await background.send({
-    type: 'activity:caption',
+    type: 'activity:page',
     url: 'https://www.youtube.com/watch?v=abc',
     title: 'Video',
-    caption: 'After stop',
   }, contentSender());
   assert.equal(afterStop.sent, false);
   assert.equal(background.fetchCalls.length, 1);
@@ -950,7 +906,7 @@ test('stores only the latest 500 sent events in the local log', async () => {
       title: 'Old',
     },
     sentAt: '2026-12-23T00:00:00.000Z',
-    endpoint: reporting.DESTINATION_URL,
+    endpoint: new URL(reporting.DESTINATION_URL).href,
   }));
   const activeTab = {
     id: 1, active: true, incognito: false, url: 'https://news.example/new', title: 'New',
@@ -977,7 +933,7 @@ test('requests deletion only for events sent to the fixed destination', async ()
       title: 'Story',
     },
     sentAt: '2026-12-23T00:00:00.000Z',
-    endpoint: reporting.DESTINATION_URL,
+    endpoint: new URL(reporting.DESTINATION_URL).href,
   }));
   log.push({
     event: { id: 'legacy-event' },
@@ -993,7 +949,7 @@ test('requests deletion only for events sent to the fixed destination', async ()
   assert.equal(response.count, 2);
   assert.equal(background.fetchCalls.length, 1);
   const [endpoint, init] = background.fetchCalls[0];
-  assert.equal(endpoint, reporting.DESTINATION_URL);
+  assert.equal(endpoint, new URL(reporting.DESTINATION_URL).href);
   assert.equal(init.headers.Authorization, 'Bearer session-token');
   assert.equal(init.credentials, 'omit');
   const deletion = fetchBody(background.fetchCalls[0]);
@@ -1018,7 +974,7 @@ test('deletion request reports missing logs and endpoint failures', async () => 
       activityLog: [{
         event: { id: 'evt-1', type: 'page_visit', url: 'https://news.example/', title: 'x', timestamp: '' },
         sentAt: '',
-        endpoint: reporting.DESTINATION_URL,
+        endpoint: new URL(reporting.DESTINATION_URL).href,
       }],
     },
     fetchResponse: { ok: false, status: 404 },

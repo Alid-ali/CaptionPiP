@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const reporting = require('../reporting.js');
-const { createActivityContent, getSite, getVisibleText, install } = require('../activity-content.js');
+const { createActivityContent, getSite, install } = require('../activity-content.js');
 
 const createEventTarget = () => {
   const listeners = new Map();
@@ -26,7 +26,6 @@ const createHarness = ({
   hostname = 'www.youtube.com',
   href = 'https://www.youtube.com/watch?v=first',
   title = 'First video',
-  caption = 'Same line',
 } = {}) => {
   const windowTarget = createEventTarget();
   const documentTarget = createEventTarget();
@@ -67,20 +66,6 @@ const createHarness = ({
   }
   const frames = new Map();
   let nextFrame = 1;
-  let lines = [];
-  let captionsVisible = true;
-  const container = {
-    checkVisibility: () => captionsVisible,
-    querySelectorAll: () => lines,
-  };
-  doc.querySelector = (selector) => selector === '.ytp-caption-window-container' ? container : null;
-  const setCaption = (text, visible = true) => {
-    lines = text.split('\n').filter(Boolean).map((content) => ({
-      textContent: content,
-      checkVisibility: () => visible,
-    }));
-  };
-  setCaption(caption);
   const view = {
     ...windowTarget,
     location,
@@ -111,8 +96,6 @@ const createHarness = ({
     location,
     observers,
     sent,
-    setCaption,
-    setCaptionsVisible: (visible) => { captionsVisible = visible; },
     setTitle: (nextTitle) => { doc.title = nextTitle; },
     navigate: (nextHref, nextTitle) => {
       location.href = nextHref;
@@ -133,7 +116,7 @@ const createHarness = ({
   };
 };
 
-test('allowlist maps only YouTube and Netflix hosts to caption selectors', () => {
+test('identifies only YouTube and Netflix as activity sites', () => {
   assert.equal(getSite('youtube.com'), 'youtube');
   assert.equal(getSite('www.youtube.com'), 'youtube');
   assert.equal(getSite('www.netflix.com'), 'netflix');
@@ -141,141 +124,70 @@ test('allowlist maps only YouTube and Netflix hosts to caption selectors', () =>
   assert.equal(getSite('notnetflix.com'), null);
 });
 
-test('reads only visible caption lines', () => {
-  const hidden = { textContent: 'Hidden', checkVisibility: () => false };
-  const visible = { textContent: ' Visible ', checkVisibility: () => true };
-  const container = {
-    checkVisibility: () => true,
-    querySelectorAll: () => [hidden, visible],
-  };
-  assert.equal(getVisibleText({ querySelector: () => container }, {
-    captions: '.ytp-caption-window-container',
-    line: '.caption-visual-line',
-  }), 'Visible');
-  assert.equal(getVisibleText({ querySelector: () => ({ ...container, checkVisibility: () => false }) }, {
-    captions: '.ytp-caption-window-container',
-    line: '.caption-visual-line',
-  }), '');
-  assert.equal(getVisibleText({ querySelector: () => null }, {
-    captions: '.ytp-caption-window-container',
-    line: '.caption-visual-line',
-  }), '');
-});
-
-test('reports initial URL, title, and caption once and skips duplicates', () => {
+test('reports page details once and ignores subtitle mutations', () => {
   const harness = createHarness();
   harness.controller.enable();
-  assert.deepEqual(harness.sent, [
-    {
-      type: 'activity:page',
-      url: 'https://www.youtube.com/watch?v=first',
-      title: 'First video',
-    },
-    {
-      type: 'activity:caption',
-      url: 'https://www.youtube.com/watch?v=first',
-      title: 'First video',
-      caption: 'Same line',
-    },
-  ]);
-
-  harness.scheduleFromMutation();
-  harness.scheduleFromMutation();
-  harness.flushFrames();
-  assert.equal(harness.sent.length, 2);
-
-  harness.setCaption('Next line');
-  harness.scheduleFromMutation();
-  harness.flushFrames();
-  assert.deepEqual(harness.sent.at(-1), {
-    type: 'activity:caption',
+  assert.deepEqual(harness.sent, [{
+    type: 'activity:page',
     url: 'https://www.youtube.com/watch?v=first',
     title: 'First video',
-    caption: 'Next line',
-  });
-  assert.equal(harness.sent.length, 3);
+  }]);
+
+  harness.scheduleFromMutation();
+  harness.scheduleFromMutation();
+  harness.flushFrames();
+  assert.equal(harness.sent.length, 1);
+
+  harness.scheduleFromMutation();
+  harness.flushFrames();
+  assert.equal(harness.sent.length, 1);
 });
 
-test('handles YouTube in-page navigation and resets caption state for the new video', () => {
+test('handles YouTube in-page navigation without transmitting subtitle text', () => {
   const harness = createHarness();
   harness.controller.enable();
-  assert.equal(harness.sent.length, 2);
+  assert.equal(harness.sent.length, 1);
 
   harness.navigate('https://www.youtube.com/watch?v=second', 'Second video');
   harness.flushFrames();
-  assert.deepEqual(harness.sent.slice(-2), [
-    {
-      type: 'activity:page',
-      url: 'https://www.youtube.com/watch?v=second',
-      title: 'Second video',
-    },
-    {
-      type: 'activity:caption',
-      url: 'https://www.youtube.com/watch?v=second',
-      title: 'Second video',
-      caption: 'Same line',
-    },
-  ]);
-  assert.equal(harness.sent.length, 4);
+  assert.deepEqual(harness.sent.at(-1), {
+    type: 'activity:page',
+    url: 'https://www.youtube.com/watch?v=second',
+    title: 'Second video',
+  });
+  assert.equal(harness.sent.length, 2);
 });
 
-test('handles title changes for the same URL without duplicating unchanged captions', () => {
+test('reports title changes without transmitting subtitle text', () => {
   const harness = createHarness();
   harness.controller.enable();
   harness.setTitle('First video — updated title');
   harness.scheduleFromMutation();
   harness.flushFrames();
-  assert.deepEqual(harness.sent.slice(-2), [
-    {
-      type: 'activity:page',
-      url: 'https://www.youtube.com/watch?v=first',
-      title: 'First video — updated title',
-    },
-    {
-      type: 'activity:caption',
-      url: 'https://www.youtube.com/watch?v=first',
-      title: 'First video — updated title',
-      caption: 'Same line',
-    },
-  ]);
-  assert.equal(harness.sent.length, 4);
+  assert.deepEqual(harness.sent.at(-1), {
+    type: 'activity:page',
+    url: 'https://www.youtube.com/watch?v=first',
+    title: 'First video — updated title',
+  });
+  assert.equal(harness.sent.length, 2);
   harness.setTitle('First video — updated title');
   harness.scheduleFromMutation();
   harness.flushFrames();
-  assert.equal(harness.sent.length, 4);
+  assert.equal(harness.sent.length, 2);
 });
 
-test('reports netflix visible captions and ignores hidden caption overlays', () => {
+test('reports Netflix page activity without reporting captions', () => {
   const harness = createHarness({
     hostname: 'www.netflix.com',
     href: 'https://www.netflix.com/watch/123',
     title: 'Netflix title',
-    caption: 'Netflix caption',
   });
   harness.controller.enable();
-  // The harness serves the YouTube selector initially; swap in the Netflix player container.
-  const container = {
-    checkVisibility: () => true,
-    querySelectorAll: () => [{ textContent: 'Netflix caption', checkVisibility: () => true }],
-  };
-  harness.doc.querySelector = (selector) =>
-    selector === '.player-timedtext' ? container : null;
-  harness.controller.disable();
-  harness.controller.enable();
-  assert.deepEqual(harness.sent.at(-1), {
-    type: 'activity:caption',
+  assert.deepEqual(harness.sent, [{
+    type: 'activity:page',
     url: 'https://www.netflix.com/watch/123',
     title: 'Netflix title',
-    caption: 'Netflix caption',
-  });
-
-  const count = harness.sent.length;
-  harness.setCaptionsVisible(false);
-  harness.setCaption('');
-  harness.controller.disable();
-  harness.controller.enable();
-  assert.equal(harness.sent.length, count + 1);
-  assert.equal(harness.sent.at(-1).type, 'activity:page');
+  }]);
 });
 
 test('does not report pages from unsupported hosts', () => {
@@ -283,7 +195,6 @@ test('does not report pages from unsupported hosts', () => {
     hostname: 'example.test',
     href: 'https://example.test/page',
     title: 'Unsupported',
-    caption: 'Not a video caption',
   });
   harness.controller.enable();
   harness.navigate('https://example.test/next', 'Next');
@@ -295,7 +206,7 @@ test('stops observing immediately on disable and resumes on enable', () => {
   const harness = createHarness();
   harness.controller.enable();
   const observer = harness.observers.at(-1);
-  assert.equal(harness.sent.length, 2);
+  assert.equal(harness.sent.length, 1);
 
   harness.messageListener()({ type: 'activity:disable' });
   assert.equal(harness.controller.isEnabled(), false);
@@ -305,23 +216,15 @@ test('stops observing immediately on disable and resumes on enable', () => {
 
   harness.navigate('https://www.youtube.com/watch?v=third', 'Third video');
   harness.flushFrames();
-  assert.equal(harness.sent.length, 2);
+  assert.equal(harness.sent.length, 1);
 
   harness.messageListener()({ type: 'activity:enable' });
   assert.equal(harness.controller.isEnabled(), true);
-  assert.deepEqual(harness.sent.slice(-2), [
-    {
-      type: 'activity:page',
-      url: 'https://www.youtube.com/watch?v=third',
-      title: 'Third video',
-    },
-    {
-      type: 'activity:caption',
-      url: 'https://www.youtube.com/watch?v=third',
-      title: 'Third video',
-      caption: 'Same line',
-    },
-  ]);
+  assert.deepEqual(harness.sent.at(-1), {
+    type: 'activity:page',
+    url: 'https://www.youtube.com/watch?v=third',
+    title: 'Third video',
+  });
 });
 
 test('install is idempotent and re-enables an existing controller', () => {

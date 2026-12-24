@@ -179,7 +179,7 @@ test('options page gates everything behind explicit consent on first use', async
   assert.equal(options.el('consent-panel').hidden, true);
   assert.equal(options.el('options-main').hidden, false);
   assert.equal(options.el('consent-recipient').textContent,
-    'Manager reporting inbox (webhook.site)');
+    'Manager reporting inbox (backend.devtoollab.com)');
   assert.ok(options.messages.some((message) =>
     message.type === 'reporting:consent-agree' && message.version === reporting.CONSENT_VERSION));
   assert.equal(options.el('log-empty').hidden, false);

@@ -3,10 +3,6 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else api.install(root, root.CaptionPiPReporting, root.chrome);
 })(globalThis, () => {
-  const SITE_SELECTORS = {
-    youtube: { captions: '.ytp-caption-window-container', line: '.caption-visual-line' },
-    netflix: { captions: '.player-timedtext', line: '.player-timedtext-text-container' },
-  };
   const NAVIGATION_EVENTS = ['yt-navigate-finish', 'yt-page-data-updated', 'popstate'];
 
   const getSite = (hostname) => {
@@ -14,22 +10,6 @@
     if (host === 'youtube.com' || host.endsWith('.youtube.com')) return 'youtube';
     if (host === 'netflix.com' || host.endsWith('.netflix.com')) return 'netflix';
     return null;
-  };
-
-  const getVisibleText = (document, selectors) => {
-    const container = document.querySelector?.(selectors.captions);
-    const visibility = { visibilityProperty: true, opacityProperty: true };
-    if (!container) return '';
-    if (typeof container.checkVisibility === 'function' && !container.checkVisibility(visibility)) {
-      return '';
-    }
-    const lines = container.querySelectorAll?.(selectors.line) || [];
-    return Array.from(lines)
-      .filter((line) => typeof line.checkVisibility !== 'function' ||
-        line.checkVisibility(visibility))
-      .map((line) => String(line.textContent || '').trim())
-      .filter(Boolean)
-      .join('\n');
   };
 
   const createActivityContent = ({
@@ -49,9 +29,6 @@
     let frameId = null;
     let lastUrl = '';
     let lastTitle = '';
-    let lastCaption = '';
-    let lastCaptionUrl = '';
-    let lastCaptionTitle = '';
 
     const send = (message) => {
       try {
@@ -75,15 +52,6 @@
         lastTitle = title;
         send({ type: 'activity:page', url, title });
       }
-
-      const caption = getVisibleText(document, SITE_SELECTORS[site]);
-      if (caption && (caption !== lastCaption || url !== lastCaptionUrl ||
-          title !== lastCaptionTitle)) {
-        lastCaption = caption;
-        lastCaptionUrl = url;
-        lastCaptionTitle = title;
-        send({ type: 'activity:caption', url, title, caption });
-      }
     };
 
     const schedule = () => {
@@ -101,9 +69,6 @@
       enabled = true;
       lastUrl = '';
       lastTitle = '';
-      lastCaption = '';
-      lastCaptionUrl = '';
-      lastCaptionTitle = '';
       observer = new Observer(schedule);
       const target = document.documentElement || document.body || document;
       observer.observe(target, {
@@ -163,5 +128,5 @@
     return controller;
   };
 
-  return { createActivityContent, getSite, getVisibleText, install };
+  return { createActivityContent, getSite, install };
 });

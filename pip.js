@@ -13,6 +13,7 @@
   const sites = {
     youtube: { video: 'video.html5-main-video', captions: '.ytp-caption-window-container', line: '.caption-visual-line' },
     netflix: { video: 'video', captions: '.player-timedtext', line: '.player-timedtext-text-container' },
+    dailymotion: { video: 'video' },
   };
   const site = sites[location.hostname.split('.').at(-2)];
   let video = site && document.querySelector(site.video);
@@ -44,22 +45,34 @@
     launcherButtons.append(button);
     return button;
   };
-  const fullButton = typeof window.documentPictureInPicture?.requestWindow === 'function'
-    ? launcherButton('Open Full PiP')
+  const hasDocumentPiP = typeof window.documentPictureInPicture?.requestWindow === 'function';
+  const hasNativePiP = typeof video.requestPictureInPicture === 'function';
+  const isDailymotion = site === sites.dailymotion;
+  const canOpenPiP = isDailymotion ? hasNativePiP : hasDocumentPiP || hasNativePiP;
+  const fullButton = canOpenPiP
+    ? launcherButton(!isDailymotion && hasDocumentPiP ? 'Open Full PiP' : 'Open PiP')
     : null;
   const cancelButton = launcherButton('Cancel');
   const setLauncherStatus = (message) => { launcherStatus.textContent = message; };
   let launcherShown = false;
   const showLauncher = () => {
-    if (launcherShown) return;
-    document.documentElement.append(launcher);
-    launcherShown = true;
+    launcherShown = false;
   };
   launcherPanel.append(launcherButtons, launcherStatus);
   launcherRoot.append(launcherStyle, launcherPanel);
 
   async function startFull() {
-    if (!window.documentPictureInPicture?.requestWindow) {
+    if (isDailymotion || !window.documentPictureInPicture?.requestWindow) {
+      if (typeof video.requestPictureInPicture === 'function') {
+        try {
+          await video.requestPictureInPicture();
+        } catch (e) {
+          setLauncherStatus(`Could not open PiP: ${e.message}`);
+          showLauncher();
+          console.warn('CaptionPiP:', e.message);
+        }
+        return;
+      }
       setLauncherStatus('Full mode is not supported by this browser.');
       showLauncher();
       return;
@@ -327,6 +340,19 @@
     });
 
     const youtube = site === sites.youtube;
+    const dailymotion = site === sites.dailymotion;
+    const navigateDailymotion = (direction) => {
+      const selectors = direction === 'previous'
+        ? ['button[aria-label*="previous" i]', 'a[aria-label*="previous" i]', '[data-testid*="previous" i]']
+        : ['button[aria-label*="next" i]', 'a[aria-label*="next" i]', '[data-testid*="next" i]'];
+      for (const selector of selectors) {
+        const el = document.querySelector(selector);
+        if (el) { el.click(); return true; }
+      }
+      if (direction === 'previous') history.back();
+      else history.forward();
+      return true;
+    };
     const navigateYouTube = (direction) => {
       const player = document.getElementById('movie_player');
       if (CaptionPiPMedia.navigateYouTubePlayer(player, direction, video)) return true;
@@ -372,7 +398,9 @@
       restoreSkipAd = restore;
     };
     // Netflix has no "previous episode" button, and its controls must be showing for "next" to exist
-    if (youtube) button('⏮', 'Previous video', () => navigateYouTube('previous'));
+    if (youtube || dailymotion) {
+      button('⏮', 'Previous video', () => youtube ? navigateYouTube('previous') : navigateDailymotion('previous'));
+    }
     button('-10s', 'Seek backward 10 seconds', () => CaptionPiPMedia.seekVideo(video, -10)).id = 'seek-backward-button';
     const play = button('⏸', 'Play or pause', () => toggle());
     const speed = button(`${video.playbackRate}×`, 'Playback speed', () => {
@@ -382,7 +410,20 @@
     speed.id = 'speed-button';
     button('📷', 'Save video screenshot', takeScreenshot).id = 'screenshot-button';
     button('+10s', 'Seek forward 10 seconds', () => CaptionPiPMedia.seekVideo(video, 10)).id = 'seek-forward-button';
-    button('⏭', 'Next video', () => youtube ? navigateYouTube('next') : click('[data-uia="control-next"]'));
+    button('⏭', 'Next video', () => youtube ? navigateYouTube('next') : dailymotion ? navigateDailymotion('next') : click('[data-uia="control-next"]'));
+    if (dailymotion) {
+      button('Skip Ad', 'Skip ad', () => {
+        const adSkip = document.querySelector('button[class*="skip" i], [aria-label*="skip" i], [data-testid*="skip" i]');
+        if (adSkip) adSkip.click();
+      });
+    }
+    const reviewButton = button('↺ Review', 'Replay video', () => {
+      video.currentTime = 0;
+      video.play().catch(() => {});
+      reviewButton.hidden = true;
+    });
+    reviewButton.hidden = !video.ended;
+    video.addEventListener('ended', () => { reviewButton.hidden = false; });
     const syncPlay = () => { play.textContent = video.paused ? '▶' : '⏸'; };
     const syncSeekBar = () => {
       const duration = video.duration;
@@ -437,7 +478,12 @@
     const update = () => {
       follow();
       updateSkipAdButton();
-      const text = CaptionPiPMedia.getVisibleText(document.querySelector(site.captions), site.line);
+      const text = site.captions
+        ? CaptionPiPMedia.getVisibleText(document.querySelector(site.captions), site.line)
+        : Array.from(video.textTracks || [])
+          .filter((track) => track.mode === 'showing')
+          .flatMap((track) => Array.from(track.activeCues || []).map((cue) => cue.text))
+          .join('\n');
       if (cc.textContent !== text) cc.textContent = text;
     };
     const observer = new MutationObserver(update);
@@ -541,9 +587,6 @@
     launcher.remove();
     launcherShown = false;
   });
-  if (fullButton) openFull();
-  else {
-    setLauncherStatus('Full mode is not supported by this browser.');
-    showLauncher();
-  }
+  if (!fullButton) setLauncherStatus('Picture-in-Picture is not supported for this video.');
+  showLauncher();
 })();

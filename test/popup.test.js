@@ -60,12 +60,14 @@ const createPopup = async ({
   };
   const messages = [];
   const permissionCalls = [];
+  const permissionOrder = [];
   let openedOptions = 0;
   let closed = 0;
   const chrome = {
     permissions: {
-      request: async (permissions) => {
-        permissionCalls.push(JSON.parse(JSON.stringify(permissions)));
+      request: async (request) => {
+        permissionCalls.push(JSON.parse(JSON.stringify(request)));
+        permissionOrder.push('permission');
         return permissionsGranted;
       },
     },
@@ -79,12 +81,14 @@ const createPopup = async ({
           return { consented: true };
         }
         if (message.type === 'reporting:start') {
+          permissionOrder.push('start');
           if (startError) return { error: startError };
           if (!state.consent.current) return { error: 'Agree to the consent notice before starting sharing.' };
           state.active = true;
           state.uploadError = '';
           return { active: true };
         }
+        if (message.type === 'captionpip:open') permissionOrder.push('open-pip');
         if (message.type === 'reporting:stop') {
           state.active = false;
           state.uploadError = '';
@@ -116,6 +120,7 @@ const createPopup = async ({
     messages,
     messageTypes,
     permissionCalls,
+    permissionOrder,
     state,
     get openedOptions() { return openedOptions; },
     get closed() { return closed; },
@@ -129,7 +134,7 @@ test('first popup use shows consent and requires explicit agreement before contr
   assert.equal(popup.el('on-badge').hidden, true);
   assert.equal(popup.messageTypes().includes('reporting:start'), false);
   assert.equal(popup.el('consent-recipient').textContent,
-    'Manager reporting inbox (webhook.site)');
+    'Manager reporting inbox (backend.devtoollab.com)');
 
   await popup.el('consent-agree').fire('click');
   assert.match(popup.el('consent-status').textContent, /Check the box/);
@@ -145,7 +150,7 @@ test('first popup use shows consent and requires explicit agreement before contr
   assert.ok(popup.messages.some((message) =>
     message.type === 'reporting:consent-agree' && message.version === reporting.CONSENT_VERSION));
   assert.equal(popup.el('sharing-status').textContent,
-    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
+    'Sharing is off. Recipient: Manager reporting inbox (backend.devtoollab.com)');
   assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('stop-sharing').disabled, true);
   assert.equal(popup.permissionCalls.length, 0);
@@ -158,12 +163,12 @@ test('shows the fixed recipient while sharing is off without starting automatica
   assert.equal(popup.el('sharing-panel').hidden, false);
   assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('sharing-status').textContent,
-    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
+    'Sharing is off. Recipient: Manager reporting inbox (backend.devtoollab.com)');
   assert.equal(popup.permissionCalls.length, 0);
   assert.equal(popup.messageTypes().includes('reporting:start'), false);
 });
 
-test('popup Start requests permissions then starts, shows ON, and Stop turns sharing off', async () => {
+test('popup Start starts sharing, shows ON, and Stop turns sharing off', async () => {
   const popup = await createPopup({
     initial: {
       consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
@@ -173,17 +178,19 @@ test('popup Start requests permissions then starts, shows ON, and Stop turns sha
   assert.equal(popup.el('stop-sharing').disabled, true);
   assert.equal(popup.el('on-badge').hidden, true);
   assert.equal(popup.el('sharing-status').textContent,
-    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
+    'Sharing is off. Recipient: Manager reporting inbox (backend.devtoollab.com)');
 
   await popup.el('start-sharing').fire('click');
   assert.deepEqual(popup.permissionCalls, [{
     permissions: ['tabs', 'history'],
     origins: [
-      'https://webhook.site/*',
+      'https://backend.devtoollab.com/*',
       'https://*.youtube.com/*',
       'https://*.netflix.com/*',
+      'https://*.dailymotion.com/*',
     ],
   }]);
+  assert.deepEqual(popup.permissionOrder, ['permission', 'start']);
   assert.equal(popup.messageTypes().includes('reporting:start'), true);
   assert.equal(popup.el('on-badge').hidden, false);
   assert.equal(popup.el('on-badge').textContent, 'ON');
@@ -196,12 +203,12 @@ test('popup Start requests permissions then starts, shows ON, and Stop turns sha
   assert.equal(popup.messageTypes().includes('reporting:stop'), true);
   assert.equal(popup.el('on-badge').hidden, true);
   assert.equal(popup.el('sharing-status').textContent,
-    'Sharing is off. Recipient: Manager reporting inbox (webhook.site)');
+    'Sharing is off. Recipient: Manager reporting inbox (backend.devtoollab.com)');
   assert.equal(popup.el('start-sharing').disabled, false);
   assert.equal(popup.el('stop-sharing').disabled, true);
 });
 
-test('permission denial leaves sharing off and explains why', async () => {
+test('a missing browser permission leaves sharing off and explains why', async () => {
   const popup = await createPopup({
     permissionsGranted: false,
     initial: {
@@ -211,9 +218,10 @@ test('permission denial leaves sharing off and explains why', async () => {
   await popup.el('start-sharing').fire('click');
   assert.equal(popup.permissionCalls.length, 1);
   assert.equal(popup.messageTypes().includes('reporting:start'), false);
+  assert.deepEqual(popup.permissionOrder, ['permission']);
   assert.equal(popup.state.active, false);
   assert.equal(popup.el('on-badge').hidden, true);
-  assert.match(popup.el('sharing-status').textContent, /permission was denied/);
+  assert.match(popup.el('sharing-status').textContent, /permissions were not granted/i);
   assert.equal(popup.el('start-sharing').disabled, false);
 });
 
@@ -258,6 +266,27 @@ test('popup opens CaptionPiP and closes after success', async () => {
   });
   await popup.el('open-pip').fire('click');
   await flush();
+  assert.deepEqual(popup.permissionCalls, [{
+    origins: [
+      'https://*.youtube.com/*',
+      'https://*.netflix.com/*',
+      'https://*.dailymotion.com/*',
+    ],
+  }]);
+  assert.deepEqual(popup.permissionOrder, ['permission', 'open-pip']);
   assert.ok(popup.messages.some((message) => message.type === 'captionpip:open'));
   assert.equal(popup.closed, 1);
+});
+
+test('denied Dailymotion PiP permission does not open the player', async () => {
+  const popup = await createPopup({
+    permissionsGranted: false,
+    initial: {
+      consent: { current: true, agreedAt: '2026-12-23T00:00:00.000Z' },
+    },
+  });
+  await popup.el('open-pip').fire('click');
+  assert.equal(popup.messageTypes().includes('captionpip:open'), false);
+  assert.equal(popup.closed, 0);
+  assert.match(popup.el('sharing-status').textContent, /video-site permissions were not granted/i);
 });
