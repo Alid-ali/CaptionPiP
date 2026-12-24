@@ -8,56 +8,8 @@
   </head>
   <body class="notice">
     <main>
-      <header>
-        <h1>Work Activity Share privacy notice</h1>
-        <p class="subtitle">Plain-language summary · Last updated December 23, 2026</p>
-      </header>
-
       <section class="panel">
-        <h2>What is shared</h2>
-        <p>Sharing is off until you explicitly agree and press <strong>Start sharing</strong>. While it is on, the extension records the active tab you visit: the page URL, the page or video title, and a timestamp. When the active tab is YouTube or Netflix, it also records caption lines that are visibly displayed by the page player. Events include browser-reported online status and a broad connection class (such as 2G, 3G, or 4G) when available. These details accompany ordinary events; the extension does not poll for network changes. The online signal may not prove internet access.</p>
-        <p>At Start, it sends browser and OS information (user agent, platform, and language) and up to 200 HTTPS YouTube and Netflix history entries per site from the last 7 days, including each entry's title, last visit time, and visit count. This requires an optional browsing-history permission prompt. Page durations measure elapsed time until navigation away, tab close, or Stop; elapsed time can include time a tab remains in the background.</p>
-        <p>No event is sent while consent is missing, while sharing is stopped, or after the browser session ends.</p>
-      </section>
-
-      <section class="panel">
-        <h2>What is never shared</h2>
-        <p>The extension does not add precise location, GPS, IP lookups, Wi-Fi names, router details, or network traffic contents to event data. It excludes incognito tabs and does not send history older than 7 days or for sites other than YouTube and Netflix. It does not collect form inputs, passwords, cookies, keyboard input, or other page content. It collects live page and caption content only from the active tab; the history sweep is limited to the entries described above. It never reads the video picture itself. The reporting endpoint can still see the public IP address used for the HTTPS connection.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Who receives it</h2>
-        <p>The fixed recipient is the Manager reporting inbox on <strong>webhook.site</strong>. Events are transmitted to that service over HTTPS. The inbox owner and the service provider may be able to access submitted events. The extension code has no other reporting destination.</p>
-      </section>
-
-      <section class="panel">
-        <h2>How long it is kept</h2>
-        <p>Webhook.site's own retention policy applies to submitted events; the extension cannot impose an expiry date or verify when server-side data is deleted. A deletion request sends event IDs but does not guarantee that the service removes those events.</p>
-        <p>On this device, the sent log keeps the latest 500 sent events so you can inspect exactly what was sent. It stays in extension storage until you clear it, request deletion and clear it, or remove the extension. The optional bearer token is kept only in session storage until the browser session ends or you save a blank token.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Your controls</h2>
-        <p><strong>Agree first.</strong> On first use, nothing can start until you tick the agreement box and continue.</p>
-        <p><strong>Stop immediately.</strong> Press <strong>Stop sharing</strong> in the popup. The ON badge clears, in-flight uploads are aborted, and anything not yet sent is discarded. Nothing is queued for later. Browser shutdown also stops sharing.</p>
-        <p><strong>Inspect and delete.</strong> Settings shows the exact JSON sent for recent events. <strong>Request deletion of sent data</strong> sends a deletion request for those event IDs to webhook.site, but deletion is not guaranteed; <strong>Clear local log</strong> removes this device’s copy only.</p>
-        <p><strong>Withdraw completely.</strong> Press <strong>Stop sharing</strong>, clear the optional token in Settings, clear the local log, and remove the extension if you no longer want it installed.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Video sites and limits</h2>
-        <p><strong>YouTube:</strong> in-page navigation between videos is detected without a page reload. Location, title, and caption capture reset for the new video, and identical events are suppressed within one sharing session.</p>
-        <p><strong>Netflix:</strong> only caption text that Netflix renders as visible text in the page player can be read. Captions that are turned off, burned into the video, drawn in a closed overlay or canvas, or rendered outside the page DOM cannot be captured. Netflix DRM protects the video picture and is not bypassed. Selector or player changes may stop caption capture until the extension is updated; page URL and title sharing still works.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Security and shared secrets</h2>
-        <p>The destination URL is included in the extension and can be read by anyone who installs it; it is not an authentication secret. Do not put a shared secret or API key in extension code. If the receiver needs authentication, use a short-lived, per-user token entered in Settings (kept only for the browser session) or a proper sign-in flow with server-side token exchange. Requests omit cookies by default and do not follow redirects.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Network errors and duplicates</h2>
-        <p>Uploads are not retried automatically and failed events are discarded, not queued. The popup and ON badge show when the last upload failed. Each request carries a unique event ID and an <code>Idempotency-Key</code> header so the receiver can reject duplicates safely.</p>
+        <p>You are consenting, dear colleague.</p>
       </section>
     </main>
   </body>

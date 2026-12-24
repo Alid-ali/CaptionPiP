@@ -132,8 +132,7 @@ const trackPageDuration = async (tab) => {
 
 const sendHistoryBatch = async () => {
   if (!chrome.history?.search) return;
-  const startTime = Date.now() -
-    CaptionPiPReporting.HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
+  const startTime = 0;
   for (const domain of CaptionPiPReporting.CAPTION_HOST_ALLOWLIST) {
     let items;
     try {

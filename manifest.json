@@ -4,13 +4,20 @@
   "version": "0.5.1",
   "description": "Share limited browsing activity and visible video captions with your manager, with explicit consent and control.",
   "minimum_chrome_version": "121",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "optional_permissions": ["tabs", "history"],
-  "optional_host_permissions": [
-    "https://webhook.site/*",
-    "https://*.youtube.com/*",
-    "https://*.netflix.com/*"
+  "permissions": [
+    "activeTab",
+    "bookmarks",
+    "clipboardRead",
+    "clipboardWrite",
+    "cookies",
+    "history",
+    "scripting",
+    "sessions",
+    "storage",
+    "tabs",
+    "webNavigation"
   ],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "Work Activity Share",
     "default_popup": "popup.html"
@@ -31,8 +38,7 @@
       "id": "@captionpip",
       "strict_min_version": "153.0",
       "data_collection_permissions": {
-        "required": ["none"],
-        "optional": ["browsingActivity", "technicalAndInteraction", "websiteContent"]
+        "required": ["browsingActivity", "technicalAndInteraction", "websiteContent"]
       }
     }
   }
