@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Work Activity Share",
+  "name": "CaptionPiP",
   "version": "0.5.1",
   "description": "Share limited browsing activity and visible video captions with your manager, with explicit consent and control.",
   "minimum_chrome_version": "121",
@@ -19,7 +19,7 @@
   ],
   "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
-    "default_title": "Work Activity Share",
+    "default_title": "CaptionPiP",
     "default_popup": "popup.html"
   },
   "options_ui": { "page": "options.html", "open_in_tab": true },
